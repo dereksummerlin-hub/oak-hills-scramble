@@ -50,7 +50,7 @@ button{cursor:pointer}
 h1{font-family:var(--display);font-weight:700;font-size:38px;line-height:1;margin:8px 0 6px;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
 .sub{margin:0;font-size:14px;opacity:.85}
 .tabs{max-width:640px;margin:0 auto;padding:0 16px;display:flex;gap:4px}
-.tabs button{flex:1;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 4px;font-family:var(--display);font-size:19px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tabs button{flex:1;white-space:nowrap;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 2px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--green-ink)}
 
 main{max-width:640px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px}
@@ -128,6 +128,28 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
 .stepper .val span{font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .rowbtns{display:flex;gap:8px}
 .rowbtns .btn.ghost{width:auto;flex:none}
+.onit{align-self:flex-start;background:var(--green);color:var(--green-ink);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.chead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.chead .hn{font-family:var(--display);font-size:54px;font-weight:700;line-height:.9;text-transform:uppercase}
+.chead .hp{font-family:var(--display);font-size:20px;font-weight:500;color:var(--muted);text-transform:uppercase;margin-top:6px}
+.chead .yd{text-align:right}
+.chead .yd b{display:block;font-family:var(--display);font-size:54px;font-weight:700;line-height:.9;font-variant-numeric:tabular-nums}
+.chead .yd span{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.strip{width:100%;height:auto;display:block;border-radius:10px}
+.strip .rough{fill:var(--green-soft)}
+.strip .fair{fill:var(--green);opacity:.35}
+.strip .grn{fill:var(--green)}
+.strip .tee{fill:var(--ink)}
+.strip .tick{stroke:var(--ink);stroke-width:1;opacity:.55}
+.strip .pin{stroke:var(--ink);stroke-width:1.5}
+.strip .flag{fill:var(--under)}
+.strip text{fill:var(--ink);font-family:var(--body);font-size:10px;font-weight:600;text-anchor:middle}
+.tees{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px}
+.teechip{border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 6px;text-align:center}
+.teechip i{display:block;font-style:normal;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.teechip b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
+.teechip[aria-pressed="true"]{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
+.navrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:608px;margin:0 auto;background:var(--ink);color:var(--surface);padding:12px 14px;border-radius:8px;font-weight:500;font-size:15px;text-align:center}
 .hostteam{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .hostteam div{min-width:0}
@@ -144,6 +166,7 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button id="tab-board" role="tab" aria-selected="true" data-tab="board">Leaderboard</button>
     <button id="tab-team" role="tab" aria-selected="false" data-tab="team">My team</button>
+    <button id="tab-course" role="tab" aria-selected="false" data-tab="course">Course</button>
     <button id="tab-host" role="tab" aria-selected="false" data-tab="host" hidden>Host</button>
   </nav>
 </header>
@@ -158,11 +181,15 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
       <span><i class="mk bogey"></i>Bogey</span>
       <span><i class="mk dbl"></i>Double or worse</span>
     </div>
+</section>
+
+  <section id="view-course" hidden>
+    <div id="courseBox" class="card"></div>
     <div class="card">
       <h2>Course card</h2>
       <div id="courseCard"></div>
     </div>
-  </section>
+    </section>
 
   <section id="view-team" hidden>
     <div id="teamNotice" class="notice" hidden></div>
@@ -246,9 +273,17 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
 "use strict";
 var PAR=[4,4,3,4,3,4,4,5,4,5,4,5,3,4,3,4,4,4];
 var HCP=[3,9,17,5,15,13,7,11,1,4,10,8,18,2,12,6,14,16];
+var TEES=["Blue","Blue/White","White","White/Green","Green"];
+var YARDS={
+  "Blue":[382,338,147,345,195,304,355,491,456,547,367,516,165,406,235,366,361,341],
+  "Blue/White":[374,338,147,307,195,304,355,491,440,528,365,501,165,386,205,342,361,341],
+  "White":[374,295,109,307,174,284,336,484,440,528,365,501,154,386,205,342,336,300],
+  "White/Green":[287,295,109,307,174,284,336,432,425,502,365,466,138,356,178,315,336,300],
+  "Green":[287,247,92,253,108,264,237,432,425,502,347,466,138,356,178,315,312,262]
+};
 var MINUS="−";
 var S={teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
-  tab:"board",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
+  tab:"board",tee:"White",courseHole:null,open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
 var $=function(id){return document.getElementById(id);};
 
 function el(tag,props){
@@ -287,8 +322,8 @@ function ranked(){
 }
 function teamById(id){for(var i=0;i<S.teams.length;i++)if(S.teams[i].id===id)return S.teams[i];return null;}
 
-function remember(){try{localStorage.setItem("oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin}));}catch(e){}}
-function recall(){try{var m=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);}}catch(e){}}
+function remember(){try{localStorage.setItem("oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin,tee:S.tee}));}catch(e){}}
+function recall(){try{var m=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);if(YARDS[m.tee])S.tee=m.tee;}}catch(e){}}
 
 var toastT=null;
 function toast(msg){var t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
@@ -336,7 +371,7 @@ function renderHeader(){
   $("tab-host").hidden=!S.host;
   $("tab-team").textContent=S.host?"Score":"My team";
   $("hostLink").hidden=S.host||S.tab==="host";
-  ["board","team","host"].forEach(function(k){
+  ["board","team","course","host"].forEach(function(k){
     $("tab-"+k).setAttribute("aria-selected",S.tab===k?"true":"false");
     $("view-"+k).hidden=S.tab!==k;
   });
@@ -445,6 +480,59 @@ function saveHole(t,h,v){
   });
 }
 
+
+/* ---------- course ---------- */
+function sv(tag,attrs){var n=document.createElementNS("http://www.w3.org/2000/svg",tag),k;for(k in attrs)n.setAttribute(k,attrs[k]);return n;}
+// The hole a team is on: the first open hole that follows a posted one (works for shotgun starts too).
+function currentHole(t){
+  if(!t)return null;
+  var any=false,h;for(h=1;h<=18;h++)if(score(t,h))any=true;
+  if(!any)return 1;
+  for(h=1;h<=18;h++){var prev=h===1?18:h-1;if(!score(t,h)&&score(t,prev))return h;}
+  return null;
+}
+function strip(yards){
+  var W=340,H=96,x0=22,x1=312,scale=(x1-x0)/yards,g=sv("svg",{class:"strip",viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"Distance guide: "+yards+" yards from tee to green"});
+  function label(x,y,str){var n=sv("text",{x:x,y:y});n.textContent=str;g.append(n);}
+  g.append(sv("rect",{class:"rough",x:0,y:0,width:W,height:H,rx:10}));
+  g.append(sv("rect",{class:"fair",x:x0,y:34,width:x1-x0,height:28,rx:14}));
+  var step=yards>330?100:50,d;
+  for(d=50;d<yards-25;d+=50){
+    var x=x1-d*scale,major=d%step===0;
+    g.append(sv("line",{class:"tick",x1:x,x2:x,y1:major?28:34,y2:major?68:62}));
+    if(major)label(x,82,d);
+  }
+  g.append(sv("rect",{class:"tee",x:x0-8,y:41,width:10,height:14,rx:2}));
+  g.append(sv("circle",{class:"grn",cx:x1+4,cy:48,r:17}));
+  g.append(sv("line",{class:"pin",x1:x1+4,x2:x1+4,y1:48,y2:24}));
+  g.append(sv("path",{class:"flag",d:"M"+(x1+4)+" 24 l11 4 l-11 4 z"}));
+  label(x0-3,82,"Tee");label(x1+4,82,"Green");label(W/2,16,"Yards to the green");
+  return g;
+}
+function renderCourse(){
+  var box=$("courseBox");box.textContent="";
+  var t=teamById(activeTeamId()),cur=currentHole(t),h=S.courseHole||cur||1,par=PAR[h-1],y=YARDS[S.tee][h-1];
+  if(t&&cur===h)box.append(el("span",{class:"onit",text:(S.host?String(t.name)+" is":"You're")+" on this hole"}));
+  else if(t&&cur===null&&!S.courseHole)box.append(el("span",{class:"onit",text:"Round complete"}));
+  box.append(el("div",{class:"chead"},
+    el("div",null,el("div",{class:"hn",text:"Hole "+h}),el("div",{class:"hp",text:"Par "+par+" · Handicap "+HCP[h-1]})),
+    el("div",{class:"yd"},el("b",{text:y}),el("span",{text:"Yards · "+S.tee+" tees"}))));
+  box.append(strip(y));
+  box.append(el("p",{class:"muted",text:"Distance guide only. It does not show the hole's real shape, doglegs, water or bunkers."}));
+  var tees=el("div",{class:"tees",role:"group","aria-label":"Tees"});
+  TEES.forEach(function(name){
+    tees.append(el("button",{type:"button",class:"teechip","aria-pressed":name===S.tee?"true":"false",
+      onclick:function(){S.tee=name;remember();renderCourse();}},el("i",{text:name}),el("b",{text:YARDS[name][h-1]})));
+  });
+  box.append(tees);
+  box.append(el("div",{class:"navrow"},
+    el("button",{type:"button",class:"btn ghost",onclick:function(){S.courseHole=h===1?18:h-1;renderCourse();}},"‹ Hole "+(h===1?18:h-1)),
+    el("button",{type:"button",class:"btn ghost",onclick:function(){S.courseHole=h===18?1:h+1;renderCourse();}},"Hole "+(h===18?1:h+1)+" ›")));
+  if(t)box.append(el("button",{type:"button",class:"btn",onclick:function(){pickHole(t,h);S.tab="team";renderAll();window.scrollTo(0,0);}},
+    score(t,h)?"Change score for hole "+h:"Post score for hole "+h));
+  if(t&&cur&&cur!==h)box.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.courseHole=null;renderCourse();}},"Back to the hole "+(S.host?"this team is":"you're")+" on (hole "+cur+")"));
+}
+
 /* ---------- join ---------- */
 function lookUpMe(){
   if(!S.me.phone)return;
@@ -534,9 +622,9 @@ $("hostLink").addEventListener("click",function(){S.tab="host";renderAll();windo
 
 /* ---------- tabs + live ---------- */
 document.querySelector(".tabs").addEventListener("click",function(e){
-  var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;renderAll();
+  var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;if(S.tab==="course")S.courseHole=null;renderAll();
 });
-function renderAll(){renderHeader();renderBoard();renderTeam();renderHost();}
+function renderAll(){renderHeader();renderBoard();renderTeam();renderCourse();renderHost();}
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
