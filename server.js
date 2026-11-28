@@ -28,21 +28,34 @@ function readPin() {
 const PIN = readPin();
 
 // ---------- data ----------
-let state = { name: '', rev: 0, teams: [] };
+let state = { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null } };
 try {
   const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   if (raw && Array.isArray(raw.teams)) {
     state.name = typeof raw.name === 'string' ? raw.name : '';
     state.rev = Number(raw.rev) || 0;
+    state.fee = cleanFee(raw.fee || {});
+    if (raw.playoff) state.playoff = { a: raw.playoff.a || null, b: raw.playoff.b || null, winner: raw.playoff.winner || null };
     state.teams = raw.teams.filter(t => t && typeof t.id === 'string').map(t => ({
       id: t.id, name: String(t.name || 'Team').slice(0, 30),
       phones: Array.isArray(t.phones) ? t.phones.filter(p => /^\d{10}$/.test(p)) : [],
       scores: Array.from({ length: 18 }, (_, i) => validStrokes(t.scores && t.scores[i]) ? t.scores[i] : null),
+      players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null,
       created: Number(t.created) || Date.now(),
     }));
   }
 } catch (e) { if (e.code !== 'ENOENT') console.error('Could not read saved scores, starting empty:', e.message); }
 
+// Keep the playoff consistent with the teams that exist: finalists must be real and different, picks must name a finalist.
+function tidyPlayoff() {
+  const ids = new Set(state.teams.map(t => t.id)), po = state.playoff;
+  if (!ids.has(po.a)) po.a = null;
+  if (!ids.has(po.b) || po.b === po.a) po.b = null;
+  if (po.winner !== po.a && po.winner !== po.b) po.winner = null;
+  if (!po.a || !po.b) po.winner = null;
+  for (const t of state.teams) if (t.pick && t.pick !== po.a && t.pick !== po.b) t.pick = null;
+}
+tidyPlayoff();
 let saving = false, dirty = false;
 function save() {
   dirty = true;
@@ -56,9 +69,9 @@ function save() {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length })) };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null })) };
 }
-function changed() { state.rev++; save(); broadcast(); }
+function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
 // ---------- live updates ----------
 const clients = new Set();
@@ -74,6 +87,13 @@ function cleanPhone(v) {
   let d = String(v == null ? '' : v).replace(/\D/g, '');
   if (d.length === 11 && d[0] === '1') d = d.slice(1);
   return d.length === 10 ? d : null;
+}
+// Up to four player names per team, in order; blanks are dropped.
+function cleanPlayers(v) { return (Array.isArray(v) ? v : []).map(cleanName).filter(Boolean).slice(0, 4); }
+function cleanFee(f) {
+  const amount = Math.round(Number(f.amount) * 100) / 100;
+  const venmo = String(f.venmo == null ? '' : f.venmo).trim().replace(/^@/, '');
+  return { amount: amount > 0 && amount <= 10000 ? amount : 0, per: f.per === 'team' ? 'team' : 'player', venmo: /^[A-Za-z0-9_-]{5,30}$/.test(venmo) ? venmo : '' };
 }
 function cleanName(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30); }
 function teamOfPhone(p) { return state.teams.find(t => t.phones.includes(p)) || null; }
@@ -124,7 +144,7 @@ const actions = {
     const name = cleanName(b.name); if (!name) throw new Oops(400, 'Give your team a name.');
     if (nameTaken(name)) throw new Oops(409, 'That name is taken. Join it from the list, or pick another name.');
     if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full. Ask the host for help.');
-    const t = { id: newId(), name, phones: [p], scores: Array(18).fill(null), created: Date.now() };
+    const t = { id: newId(), name, phones: [p], scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers([b.player]), paid: false, pick: null };
     state.teams.push(t); changed(); return { teamId: t.id };
   },
   '/api/team/join'(b) {
@@ -132,12 +152,59 @@ const actions = {
     const mine = teamOfPhone(p); if (mine) return { teamId: mine.id };
     const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
     if (t.phones.length >= MAX_PHONES) throw new Oops(409, 'That team already has ' + MAX_PHONES + ' phones on it. Ask the host for help.');
-    t.phones.push(p); changed(); return { teamId: t.id };
+    t.phones.push(p);
+    const who = cleanName(b.player);
+    if (who && t.players.length < 4 && !t.players.some(n => n.toLowerCase() === who.toLowerCase())) t.players.push(who);
+    changed(); return { teamId: t.id };
   },
   '/api/score'(b) {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'This number is not on a team. Join your team again.');
     setScore(t, b.hole, b.strokes === null ? null : b.strokes); return { ok: true };
+  },
+  '/api/pick'(b) {
+    const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
+    if (!t) throw new Oops(403, 'Join a team first, then make your pick.');
+    const po = state.playoff;
+    if (!po.a || !po.b) throw new Oops(409, 'The final two teams have not been named yet.');
+    if (po.winner) throw new Oops(409, 'The champion has been declared, so picks are closed.');
+    if (b.teamId !== po.a && b.teamId !== po.b) throw new Oops(400, 'Pick one of the two finalists.');
+    t.pick = b.teamId; changed(); return { ok: true };
+  },
+  '/api/host/playoff'(b, req) {
+    requireHost(req);
+    const a = b.a ? String(b.a) : null, c = b.b ? String(b.b) : null;
+    if ((a && !teamById(a)) || (c && !teamById(c))) throw new Oops(404, 'One of those teams is no longer on the board.');
+    if (a && c && a === c) throw new Oops(400, 'Choose two different teams.');
+    state.playoff = { a, b: c, winner: null }; changed(); return { ok: true };
+  },
+  '/api/host/winner'(b, req) {
+    requireHost(req);
+    const po = state.playoff, w = b.teamId ? String(b.teamId) : null;
+    if (w && w !== po.a && w !== po.b) throw new Oops(400, 'The champion has to be one of the two finalists.');
+    po.winner = w; changed(); return { ok: true };
+  },
+  '/api/team/players'(b) {
+    const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
+    if (!t) throw new Oops(403, 'This number is not on a team. Join your team again.');
+    t.players = cleanPlayers(b.players); changed(); return { ok: true };
+  },
+  '/api/host/players'(b, req) {
+    requireHost(req);
+    const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
+    t.players = cleanPlayers(b.players); changed(); return { ok: true };
+  },
+  '/api/host/paid'(b, req) {
+    requireHost(req);
+    const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
+    t.paid = b.paid === true; changed(); return { ok: true };
+  },
+  '/api/host/fee'(b, req) {
+    requireHost(req);
+    const raw = String(b.venmo == null ? '' : b.venmo).trim().replace(/^@/, '');
+    if (raw && !/^[A-Za-z0-9_-]{5,30}$/.test(raw)) throw new Oops(400, 'That Venmo username does not look right. Use the name after the @, 5 to 30 letters, numbers, dashes or underscores.');
+    if (b.amount !== '' && b.amount != null && !(Number(b.amount) >= 0 && Number(b.amount) <= 10000)) throw new Oops(400, 'Enter the fee as a dollar amount, like 100.');
+    state.fee = cleanFee({ amount: b.amount, per: b.per, venmo: raw }); changed(); return { ok: true };
   },
   '/api/host/check'(b, req) { requireHost(req); return { ok: true, teams: hostTeams() }; },
   '/api/host/name'(b, req) { requireHost(req); state.name = String(b.name == null ? '' : b.name).replace(/\s+/g, ' ').trim().slice(0, 40); changed(); return { ok: true }; },
@@ -148,7 +215,7 @@ const actions = {
     if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full.');
     let phones = [];
     if (b.phone) { const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'That cell number needs 10 digits, or leave it blank.'); if (teamOfPhone(p)) throw new Oops(409, 'That cell number is already on another team.'); phones = [p]; }
-    state.teams.push({ id: newId(), name, phones, scores: Array(18).fill(null), created: Date.now() }); changed();
+    state.teams.push({ id: newId(), name, phones, scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers(b.players), paid: false, pick: null }); changed();
     return { ok: true, teams: hostTeams() };
   },
   '/api/host/remove'(b, req) {

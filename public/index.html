@@ -55,8 +55,9 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
 h1{font-family:var(--display);font-weight:700;font-size:30px;line-height:1;margin:6px 0 5px;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
 .sub{margin:0;font-size:13px;opacity:.85}
-.tabs{max-width:640px;margin:0 auto;padding:0 8px;display:flex;gap:2px}
-.tabs button{flex:1 1 auto;white-space:nowrap;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 5px;font-family:var(--display);font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.02em}
+.tabs{max-width:640px;margin:0 auto;padding:0 6px;display:flex;gap:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;white-space:nowrap;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 11px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;letter-spacing:.02em}
 .tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--green-ink)}
 
 main{max-width:640px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px}
@@ -193,6 +194,33 @@ body.course-mode #view-course{gap:10px}
 .teechip b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
 .teechip[aria-pressed="true"]{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
 .navrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;margin:0}
+.rules-head{padding:4px 2px}
+.rule{gap:10px}
+.rule h3{background:var(--green-soft);margin:-16px -16px 2px;padding:10px 16px;border-radius:10px 10px 0 0;color:var(--green)}
+.rule ul,.rule ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:7px}
+.callout{background:var(--green-soft);border-left:4px solid var(--green);border-radius:6px;padding:10px 12px;font-size:15px;font-weight:500}
+.thanks{text-align:center;font-family:var(--display);font-size:22px;font-weight:600;color:var(--green);text-wrap:balance;padding:6px 8px 0}
+.thanks em{display:block;font-family:var(--body);font-size:16px;font-weight:500;color:var(--muted);margin-top:4px}
+.tcard{gap:10px}
+.thead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.thead .tn{font-family:var(--display);font-size:26px;font-weight:700;text-transform:uppercase;line-height:1;overflow-wrap:anywhere}
+.thead small{display:block;font-family:var(--body);font-size:12px;font-weight:600;color:var(--green);letter-spacing:.04em;text-transform:uppercase;margin-top:4px}
+.pill{flex:none;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border:1.5px solid var(--line);color:var(--muted)}
+.pill.ok{background:var(--green);border-color:var(--green);color:var(--green-ink)}
+.pill.due{border-color:var(--warn);color:var(--warn)}
+.roster{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.roster li{display:flex;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:17px;font-weight:500;overflow-wrap:anywhere}
+.roster li i{font-style:normal;font-family:var(--display);font-size:16px;color:var(--muted);width:14px;flex:none}
+.roster li.open{color:var(--muted);font-weight:400}
+.hostbtns{display:flex;flex-direction:column;gap:6px;flex:none}
+.final{gap:10px}
+.final.win{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
+.final .big{font-family:var(--display);font-size:40px;font-weight:700;line-height:.9}
+.vs{text-align:center;font-family:var(--display);font-size:20px;font-weight:600;color:var(--muted);letter-spacing:.1em}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green)}
 .toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:608px;margin:0 auto;background:var(--ink);color:var(--surface);padding:12px 14px;border-radius:8px;font-weight:500;font-size:15px;text-align:center}
 .hostteam{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .hostteam div{min-width:0}
@@ -210,10 +238,13 @@ body.course-mode #view-course{gap:10px}
     </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
-    <button id="tab-board" role="tab" aria-selected="true" data-tab="board">Leaderboard</button>
     <button id="tab-join" role="tab" aria-selected="false" data-tab="join">Join</button>
+    <button id="tab-teams" role="tab" aria-selected="false" data-tab="teams">Teams</button>
     <button id="tab-team" role="tab" aria-selected="false" data-tab="team">My team</button>
     <button id="tab-course" role="tab" aria-selected="false" data-tab="course">Course</button>
+    <button id="tab-board" role="tab" aria-selected="true" data-tab="board">Leaderboard</button>
+    <button id="tab-playoff" role="tab" aria-selected="false" data-tab="playoff">Playoff</button>
+    <button id="tab-rules" role="tab" aria-selected="false" data-tab="rules">Rules</button>
     <button id="tab-host" role="tab" aria-selected="false" data-tab="host" hidden>Host</button>
   </nav>
 </header>
@@ -254,6 +285,10 @@ body.course-mode #view-course{gap:10px}
     <div id="pickBox" class="card" hidden>
       <h2>Pick your team</h2>
       <p class="muted" id="pickHint"></p>
+      <div class="field">
+        <label for="myName">Your name</label>
+        <input id="myName" type="text" maxlength="30" autocomplete="name" placeholder="First and last name">
+      </div>
       <form id="newTeamForm" novalidate style="display:flex;flex-direction:column;gap:12px">
         <div class="field">
           <label for="newTeam">New team name</label>
@@ -282,6 +317,81 @@ body.course-mode #view-course{gap:10px}
     <div id="scoreBox" class="card" hidden></div>
   </section>
 
+  <section id="view-teams" hidden>
+    <div id="teamsBox" style="display:flex;flex-direction:column;gap:12px"></div>
+  </section>
+
+  <section id="view-playoff" hidden>
+    <div id="playoffBox" style="display:flex;flex-direction:column;gap:12px"></div>
+  </section>
+
+  <section id="view-rules" hidden>
+    <div class="rules-head">
+      <h2>Tournament Rules &amp; Information</h2>
+      <p class="muted">Turkey Bowl Golf Outing · Oak Hills Park Golf Course</p>
+    </div>
+    <div class="card rule">
+      <h3>Tournament Format</h3>
+      <ul>
+        <li>Format: Scramble</li>
+        <li>Start Time: 10:45 AM Shotgun</li>
+        <li>USGA Rules Apply</li>
+        <li>Please follow all Oak Hills Park Golf Course rules and signage.</li>
+      </ul>
+    </div>
+    <div class="card rule">
+      <h3>Event Schedule</h3>
+      <ul>
+        <li><strong>Before the Round:</strong> Meal at Odeen’s</li>
+        <li><strong>10:45 AM:</strong> Shotgun Start</li>
+        <li><strong>After the Round:</strong> Dinner at Odeen’s</li>
+      </ul>
+    </div>
+    <div class="card rule">
+      <h3>Skills Contests</h3>
+      <ul>
+        <li>Closest to the Pin</li>
+        <li>Longest Drive</li>
+        <li>Putting Contest</li>
+        <li>Contest holes and details will be listed on cart signs and scorecards.</li>
+      </ul>
+    </div>
+    <div class="card rule">
+      <h3>Scramble Procedures</h3>
+      <ol>
+        <li>All team members tee off on each hole.</li>
+        <li>The team selects the best shot and marks its location with a tee or ball marker.</li>
+        <li>The other balls are placed within one club length of the selected spot, no closer to the hole.</li>
+        <li>All players hit their next shot from the selected position.</li>
+        <li>Continue this process for every shot until the ball is holed.</li>
+      </ol>
+      <p class="callout">The ball must remain in the same type of playing condition. For example, if the selected ball is in a bunker, rough, hazard, or other restricted area, the other balls must also be played from that same condition, even if one club length would allow placement outside of it.</p>
+    </div>
+    <div class="card rule">
+      <h3>Putting</h3>
+      <ul>
+        <li>Mark the selected ball’s position on the putting green.</li>
+        <li>Each putt must be played within three inches of the marked spot and no closer to the hole.</li>
+        <li>The first ball holed counts as the team’s score.</li>
+        <li>Once a ball is holed, no additional strokes will count.</li>
+        <li>Please do not make a short ‘tap-in’ until all players have had the opportunity to attempt the team’s original putt.</li>
+      </ul>
+    </div>
+    <div class="card rule">
+      <h3>Digital Scoring</h3>
+      <p>This event uses live digital scoring in this app.</p>
+      <ol>
+        <li>Open the Join tab and enter your cell number.</li>
+        <li>Create your team, or pick it from the list.</li>
+        <li>Open My team to see your scorecard.</li>
+        <li>Tap a hole and set your team’s score.</li>
+        <li>Post your team’s score after each hole.</li>
+      </ol>
+      <p class="callout">A team scorecard may be provided for convenience, but digital scoring is the official scoring method.</p>
+    </div>
+    <p class="thanks">Thank you for participating in the Turkey Bowl Golf Outing.<em>Have a great day of golf!</em></p>
+  </section>
+
   <section id="view-host" hidden>
     <form id="pinForm" class="card" novalidate>
       <h2>Host sign-in</h2>
@@ -296,6 +406,19 @@ body.course-mode #view-course{gap:10px}
       <form id="nameForm" novalidate style="display:flex;gap:8px">
         <input id="evName" type="text" maxlength="40" aria-label="Tournament name" placeholder="Turkey Bowl Invitational">
         <button class="btn small" type="submit" style="height:50px">Save</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Entry fee</h2>
+      <p class="muted">Shown on the Teams tab with a Venmo button. Venmo can't tell the app who has paid, so you mark teams paid below.</p>
+      <form id="feeForm" novalidate style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="field"><label for="feeAmount">Amount ($)</label><input id="feeAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="100"></div>
+          <div class="field"><label for="feePer">Charged per</label><select id="feePer"><option value="player">Player</option><option value="team">Team</option></select></div>
+        </div>
+        <div class="field"><label for="feeVenmo">Your Venmo username</label><input id="feeVenmo" type="text" autocomplete="off" autocapitalize="off" placeholder="@your-username"></div>
+        <p id="feeErr" class="err" hidden></p>
+        <button class="btn" type="submit">Save entry fee</button>
       </form>
     </div>
     <div class="card">
@@ -334,7 +457,7 @@ var YARDS={
   "Green":[287,247,92,253,108,264,237,432,425,502,347,466,138,356,178,315,312,262]
 };
 var MINUS="−";
-var S={teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
+var S={fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
   tab:"board",tee:"White",courseHole:null,gpsOn:false,gps:null,gpsErr:"",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
 var $=function(id){return document.getElementById(id);};
 
@@ -432,9 +555,10 @@ function renderHeader(){
   else {dot.className="dot";txt.textContent="Connecting to live scores";}
   document.body.classList.toggle("course-mode",S.tab==="course");
   $("tab-host").hidden=!S.host;
+  var at=$("tab-"+S.tab);if(at&&at.scrollIntoView&&S.tabShown!==S.tab){S.tabShown=S.tab;try{at.scrollIntoView({inline:"center",block:"nearest"});}catch(e){}}
   $("tab-team").textContent=S.host?"Score":"My team";
   $("hostLink").hidden=S.host||S.tab==="host";
-  ["board","join","team","course","host"].forEach(function(k){
+  ["join","teams","team","course","board","playoff","rules","host"].forEach(function(k){
     $("tab-"+k).setAttribute("aria-selected",S.tab===k?"true":"false");
     $("view-"+k).hidden=S.tab!==k;
   });
@@ -490,11 +614,20 @@ function renderJoin(){
   if(!S.loaded){note.hidden=false;note.textContent="Loading teams";return;}
   var t=myTeam();
   if(t){
-    jb.hidden=false;jb.textContent="";
+    jb.hidden=false;
+    if(jb.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return; // don't wipe what is being typed
+    jb.textContent="";
+    var slots=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
+    for(var i=0;i<4;i++)slots.append(el("input",{id:"pl"+i,type:"text",maxlength:"30",autocomplete:"off","aria-label":"Player "+(i+1),placeholder:"Player "+(i+1),value:(t.players&&t.players[i])||""}));
     jb.append(el("h2",{text:"You're in"}),
       el("div",{class:"teamline"},el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
         el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+(t.members===1?"1 phone":t.members+" phones")+" on this team"}))),
-      el("p",{class:"muted",text:"Teammates join the same way: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
+      el("label",{for:"pl0",text:"Your four players"}),slots,
+      el("button",{type:"button",class:"btn ghost",onclick:function(){
+        var names=[0,1,2,3].map(function(i){return $("pl"+i).value.trim();});
+        api("/api/team/players",{phone:S.me.phone,players:names}).then(function(){document.activeElement&&document.activeElement.blur();toast("Players saved");renderAll();},failed);
+      }},"Save players"),
+      el("p",{class:"muted",text:"Teammates can join too: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
       el("button",{type:"button",class:"btn",onclick:function(){S.tab="team";renderAll();window.scrollTo(0,0);}},"Open my scorecard"),
       el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();}},"Use a different number"));
     return;
@@ -696,6 +829,86 @@ function renderCourse(){
   wrap.append(el("a",{class:"mapcredit",href:"https://www.openstreetmap.org/copyright",target:"_blank",rel:"noopener"},"© OpenStreetMap"));
 }
 
+/* ---------- teams ---------- */
+function money(n){return "$"+(n%1?n.toFixed(2):String(n));}
+function venmoLink(amount,note){return "https://venmo.com/"+encodeURIComponent(S.fee.venmo)+"?txn=pay&amount="+amount+"&note="+encodeURIComponent(note);}
+function renderTeams(){
+  var box=$("teamsBox");box.textContent="";
+  var fee=S.fee||{},has=fee.amount>0,teamFee=fee.per==="team"?fee.amount:fee.amount*4;
+  if(has)box.append(el("div",{class:"notice",style:"background:var(--green-soft);color:var(--ink)"},
+    "Entry fee: "+money(fee.amount)+" per "+fee.per+(fee.per==="player"?" ("+money(teamFee)+" a team)":"")+". "+
+    (fee.venmo?"Pay by Venmo to @"+fee.venmo+" from your team's card. The host marks your team paid once it arrives.":"The host will share how to pay.")));
+  if(!S.teams.length){box.append(el("div",{class:"card"},el("p",{class:"muted",text:S.loaded?"No teams have registered yet. Tap Join to add yours.":"Loading teams"})));return;}
+  S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(t){
+    var mine=t.id===S.me.teamId,pl=t.players||[],list=el("ol",{class:"roster"}),i;
+    for(i=0;i<4;i++)list.append(el("li",{class:pl[i]?null:"open"},el("i",{text:i+1}),pl[i]||"Open spot"));
+    var card=el("div",{class:"card tcard"},
+      el("div",{class:"thead"},el("div",{class:"tn"},String(t.name||"Team"),mine?el("small",{text:"Your team"}):null),
+        has?el("span",{class:"pill "+(t.paid?"ok":"due"),text:t.paid?"Paid":"Fee due"}):el("span",{class:"pill",text:pl.length+" of 4"})),
+      list);
+    if(mine){
+      if(has&&fee.venmo&&!t.paid){
+        var note="Turkey Bowl - "+String(t.name||"Team");
+        if(fee.per==="player")card.append(el("a",{class:"btn",href:venmoLink(fee.amount,note),target:"_blank",rel:"noopener"},"Pay my share · "+money(fee.amount)));
+        card.append(el("a",{class:"btn"+(fee.per==="player"?" ghost":""),href:venmoLink(teamFee,note),target:"_blank",rel:"noopener"},"Pay for the team · "+money(teamFee)));
+        card.append(el("p",{class:"muted",text:"Opens Venmo with the amount filled in. You confirm the payment there."}));
+      }
+      card.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.tab="join";renderAll();window.scrollTo(0,0);}},"Edit my team's players"));
+    }
+    box.append(card);
+  });
+}
+
+/* ---------- playoff ---------- */
+function renderPlayoff(){
+  var box=$("playoffBox");
+  if(box.contains(document.activeElement)&&document.activeElement.tagName==="SELECT")return;
+  box.textContent="";
+  var po=S.playoff||{},A=teamById(po.a),B=teamById(po.b),me=myTeam();
+  box.append(el("div",{class:"rules-head"},el("h2",{text:"Playoff"}),
+    el("p",{class:"muted",text:"The final two teams play for the title. Every team gets one pick for who wins it all."})));
+  if(S.host){
+    var sa=el("select",{id:"poA","aria-label":"First finalist"}),sb2=el("select",{id:"poB","aria-label":"Second finalist"});
+    [sa,sb2].forEach(function(sel){sel.append(el("option",{value:"",text:"Choose a team"}));
+      S.teams.forEach(function(t){sel.append(el("option",{value:t.id,text:String(t.name||"Team")}));});});
+    sa.value=po.a||"";sb2.value=po.b||"";
+    var top=ranked().filter(function(r){return r.s.thru;}).slice(0,2);
+    box.append(el("div",{class:"card"},el("h2",{text:"Host: final two"}),
+      el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},sa,sb2),
+      el("button",{type:"button",class:"btn",onclick:function(){
+        api("/api/host/playoff",{a:$("poA").value||null,b:$("poB").value||null},true).then(function(){document.activeElement&&document.activeElement.blur();toast("Finalists saved");renderPlayoff();},failed);
+      }},"Save finalists"),
+      top.length===2?el("button",{type:"button",class:"btn ghost",onclick:function(){
+        api("/api/host/playoff",{a:top[0].t.id,b:top[1].t.id},true).then(function(){toast("Top two set as finalists");},failed);
+      }},"Use the top two on the leaderboard"):null,
+      el("p",{class:"muted",text:"Changing the finalists clears the champion and any picks for a team that is no longer in the final."})));
+  }
+  if(!A||!B){box.append(el("div",{class:"card"},el("p",{class:"muted",text:"The final two teams haven't been named yet. Check back after the round."})));return;}
+  var backers={};backers[A.id]=[];backers[B.id]=[];
+  S.teams.forEach(function(t){if(t.pick&&backers[t.pick])backers[t.pick].push(String(t.name||"Team"));});
+  var total=backers[A.id].length+backers[B.id].length;
+  if(po.winner){var W=teamById(po.winner);box.append(el("div",{class:"notice",style:"background:var(--green);color:var(--green-ink);font-size:17px"},
+    "Champion: "+String(W.name||"Team")+". "+(backers[W.id].length?"Called it: "+backers[W.id].join(", ")+".":"Nobody picked them.")));}
+  function side(t){
+    var s=stats(t),n=backers[t.id].length,mine=me&&me.pick===t.id,won=po.winner===t.id;
+    var card=el("div",{class:"card final"+(won?" win":"")},
+      el("div",{class:"thead"},el("div",{class:"tn"},String(t.name||"Team"),won?el("small",{text:"Champion"}):null),
+        el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})),
+      el("p",{class:"muted",text:(t.players&&t.players.length)?t.players.join(", "):"No players listed"}),
+      el("div",{class:"bar"},el("i",{style:"width:"+(total?Math.round(n/total*100):0)+"%"})),
+      el("p",null,el("strong",{text:n+(n===1?" team":" teams")+" picked them"}),n?": "+backers[t.id].join(", "):""));
+    if(!po.winner&&me)card.append(el("button",{type:"button",class:"btn"+(mine?"":" ghost"),disabled:mine,onclick:function(){
+      api("/api/pick",{phone:S.me.phone,teamId:t.id}).then(function(){toast("Your pick: "+String(t.name||"Team"));},failed);
+    }},mine?"Your pick":"Pick "+String(t.name||"Team")));
+    if(S.host)card.append(el("button",{type:"button",class:"btn small ghost",style:"align-self:flex-start",onclick:function(){
+      api("/api/host/winner",{teamId:won?null:t.id},true).then(function(){toast(won?"Champion cleared":"Champion declared");},failed);
+    }},won?"Undo champion":"Declare champion"));
+    return card;
+  }
+  box.append(side(A),el("div",{class:"vs",text:"VS"}),side(B));
+  if(!po.winner&&!me&&!S.host)box.append(el("p",{class:"muted",text:"Join a team to make a pick."}));
+}
+
 /* ---------- join ---------- */
 function lookUpMe(){
   if(!S.me.phone)return;
@@ -715,16 +928,18 @@ function pickErr(m){var p=$("pickErr");p.hidden=!m;p.textContent=m||"";}
 $("newTeamForm").addEventListener("submit",function(e){
   e.preventDefault();
   var nm=$("newTeam").value.trim();
+  if(!$("myName").value.trim()){pickErr("Add your name so your team knows who joined.");return;}
   if(!nm){pickErr("Give your team a name.");return;}
   if(S.busy)return;pickErr("");S.busy=true;$("createBtn").disabled=true;
-  api("/api/team",{phone:S.me.phone,name:nm}).then(function(r){
+  api("/api/team",{phone:S.me.phone,name:nm,player:$("myName").value.trim()}).then(function(r){
     S.busy=false;$("createBtn").disabled=false;$("newTeam").value="";S.me.teamId=r.teamId;S.tab="team";remember();renderAll();
   },function(x){S.busy=false;$("createBtn").disabled=false;pickErr(x.message);});
 });
 $("joinBtn").addEventListener("click",function(){
   var id=$("existing").value;if(!id||S.busy)return;
+  if(!$("myName").value.trim()){pickErr("Add your name so your team knows who joined.");return;}
   S.busy=true;$("joinBtn").disabled=true;pickErr("");
-  api("/api/team/join",{phone:S.me.phone,teamId:id}).then(function(r){
+  api("/api/team/join",{phone:S.me.phone,teamId:id,player:$("myName").value.trim()}).then(function(r){
     S.busy=false;$("joinBtn").disabled=false;S.me.teamId=r.teamId;S.tab="team";remember();renderAll();
   },function(x){S.busy=false;$("joinBtn").disabled=false;pickErr(x.message);});
 });
@@ -740,17 +955,25 @@ function renderHost(){
   if(!S.host)return;
   var inp=$("evName");
   if(document.activeElement!==inp)inp.value=S.name||"";
+  var fa=$("feeAmount"),fv=$("feeVenmo"),fp=$("feePer"),act=document.activeElement;
+  if(act!==fa&&act!==fv&&act!==fp){fa.value=S.fee.amount?String(S.fee.amount):"";fv.value=S.fee.venmo?"@"+S.fee.venmo:"";fp.value=S.fee.per||"player";}
   var box=$("hostTeams");box.textContent="";
   if(!S.teams.length){box.append(el("p",{class:"muted",text:"No teams yet."}));}
   var phones={};S.hostTeams.forEach(function(t){phones[t.id]=t.phones||[];});
   S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(t){
-    var list=phones[t.id]||[],armed=S.armed===t.id;
+    var list=phones[t.id]||[],armed=S.armed===t.id,pl=t.players||[];
     box.append(el("div",{class:"hostteam"},
-      el("div",null,el("strong",{text:String(t.name||"Team")}),el("span",{class:"muted",text:list.length?list.map(prettyPhone).join(", "):"No cell numbers joined"})),
-      el("button",{type:"button",class:"btn small "+(armed?"danger":"ghost"),onclick:function(){
-        if(!armed){S.armed=t.id;renderHost();return;}
-        S.armed=null;api("/api/host/remove",{teamId:t.id},true).then(function(){toast("Team removed");},failed);
-      }},armed?"Tap again to remove":"Remove")));
+      el("div",null,el("strong",{text:String(t.name||"Team")}),
+        el("span",{class:"muted",style:"display:block",text:pl.length?pl.join(", "):"No players listed"}),
+        el("span",{class:"muted",style:"display:block",text:list.length?list.map(prettyPhone).join(", "):"No cell numbers joined"})),
+      el("div",{class:"hostbtns"},
+        el("button",{type:"button",class:"btn small "+(t.paid?"":"ghost"),"aria-pressed":t.paid?"true":"false",onclick:function(){
+          api("/api/host/paid",{teamId:t.id,paid:!t.paid},true).then(function(){toast(t.paid?"Marked not paid":"Marked paid");},failed);
+        }},t.paid?"Paid ✓":"Mark paid"),
+        el("button",{type:"button",class:"btn small "+(armed?"danger":"ghost"),onclick:function(){
+          if(!armed){S.armed=t.id;renderHost();return;}
+          S.armed=null;api("/api/host/remove",{teamId:t.id},true).then(function(){toast("Team removed");},failed);
+        }},armed?"Tap again":"Remove"))));
   });
   var rb=$("resetBtn");rb.textContent=S.armed==="__all"?"Tap again to clear every score":"Clear all scores";
   rb.className="btn "+(S.armed==="__all"?"danger":"ghost");rb.disabled=!S.teams.length||S.busy;
@@ -766,6 +989,12 @@ $("hostOut").addEventListener("click",function(){S.host=false;S.pin=null;S.tab="
 $("nameForm").addEventListener("submit",function(e){
   e.preventDefault();
   api("/api/host/name",{name:$("evName").value.trim()},true).then(function(){$("evName").blur();toast("Name saved");},failed);
+});
+$("feeForm").addEventListener("submit",function(e){
+  e.preventDefault();var err=$("feeErr");
+  api("/api/host/fee",{amount:$("feeAmount").value.trim().replace(/^\$/,""),per:$("feePer").value,venmo:$("feeVenmo").value.trim()},true).then(function(){
+    err.hidden=true;document.activeElement&&document.activeElement.blur();toast("Entry fee saved");
+  },function(x){err.hidden=false;err.textContent=x.message;});
 });
 $("hostAdd").addEventListener("submit",function(e){
   e.preventDefault();if(S.busy)return;
@@ -785,13 +1014,13 @@ $("hostLink").addEventListener("click",function(){S.tab="host";renderAll();windo
 
 /* ---------- tabs + live ---------- */
 document.querySelector(".tabs").addEventListener("click",function(e){
-  var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;if(S.tab==="course"){S.courseHole=null;if(S.gpsOn)gpsStart();window.scrollTo(0,0);}renderAll();
+  var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;if(S.tab==="course"){S.courseHole=null;if(S.gpsOn)gpsStart();}window.scrollTo(0,0);renderAll();
 });
-function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();renderCourse();renderHost();}
+function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();renderCourse();renderTeams();renderPlayoff();renderHost();}
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
-  S.teams=st.teams;S.name=st.name||"";S.rev=st.rev;S.loaded=true;
+  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.rev=st.rev;S.loaded=true;
   if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
   if(S.me.phone&&!S.me.teamId)lookUpMe();
   refreshHost();renderAll();
@@ -805,7 +1034,7 @@ function listen(){
   es.onerror=function(){S.live=false;renderHeader();renderBoard();if(es.readyState===2)setTimeout(listen,5000);};
 }
 $("courseCard").append(nine(null,1,"Out"),el("div",{style:"height:8px"}),nine(null,10,"In"));
-recall();renderAll();pull();listen();
+recall();S.tab=S.me.teamId?"team":"join";renderAll();pull();listen();
 setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
 var rsz=null;window.addEventListener("resize",function(){clearTimeout(rsz);rsz=setTimeout(function(){if(S.tab==="course")renderCourse();},150);});
 document.addEventListener("visibilitychange",function(){if(!document.hidden)pull();});
