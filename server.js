@@ -14,7 +14,7 @@ const PIN_FILE = path.join(DATA_DIR, 'host-pin');
 const PAGE = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 // The few picture files the page uses, read once at start.
 const FILES = {};
-for (const [url, file, type] of [['/logo.webp', 'logo.webp', 'image/webp'], ['/icon-180.png', 'icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'icon-180.png', 'image/png']]) {
+for (const [url, file, type] of [['/logo.svg', 'logo.svg', 'image/svg+xml'], ['/icon-180.png', 'icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'icon-180.png', 'image/png']]) {
   try { FILES[url] = { body: fs.readFileSync(path.join(__dirname, 'public', file)), type }; } catch {}
 }
 const MAX_TEAMS = 80;
