@@ -10,19 +10,19 @@ This repository holds only the app's code. Scores, cell numbers and the host PIN
 
 - `server.js`: one Node 22 server with no packages to install. Scores are kept in `/opt/golf/data/scores.json`.
 - `public/index.html`: the whole page.
-- `deploy/setup.sh`: one-time setup on the Google Cloud server that already runs LVD Privé. It adds a separate
-  service (`oak-hills-golf`, port 3100) and a separate address, and leaves the events app alone.
+- `deploy/setup.sh`: one-time setup on an Ubuntu server on Google Cloud. On a fresh server it installs Node.js and
+  Caddy; beside another app it only adds its own service (`oak-hills-golf`, port 3100) and address.
 - `deploy/golf-fetch.sh`: every two minutes the server checks this repository and installs a new commit. If the
   new version does not start, the previous one is put back.
 
 ## First-time setup (on the server)
 
 ```
-curl -fsSL https://raw.githubusercontent.com/dereksummerlin-hub/oak-hills-scramble/main/deploy/setup.sh -o /tmp/golf-setup.sh && sudo bash /tmp/golf-setup.sh
+sudo apt-get update -qq && sudo apt-get install -y -qq git && rm -rf /tmp/golf && git clone --depth 1 https://github.com/dereksummerlin-hub/oak-hills-scramble /tmp/golf && sudo bash /tmp/golf/deploy/setup.sh
 ```
 
 It prints the link to text to the teams and the host PIN. To see the PIN again:
-`sudo cat /opt/golf/data/host-pin`. To use your own address later: `sudo bash /tmp/golf-setup.sh golf.example.com`.
+`sudo cat /opt/golf/data/host-pin`. To use your own address later: `sudo bash /tmp/golf/deploy/setup.sh golf.example.com`.
 
 ## Updating
 
