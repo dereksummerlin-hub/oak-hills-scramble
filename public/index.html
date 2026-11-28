@@ -55,8 +55,8 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
 h1{font-family:var(--display);font-weight:700;font-size:30px;line-height:1;margin:6px 0 5px;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
 .sub{margin:0;font-size:13px;opacity:.85}
-.tabs{max-width:640px;margin:0 auto;padding:0 16px;display:flex;gap:4px}
-.tabs button{flex:1;white-space:nowrap;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 2px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tabs{max-width:640px;margin:0 auto;padding:0 8px;display:flex;gap:2px}
+.tabs button{flex:1 1 auto;white-space:nowrap;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 5px;font-family:var(--display);font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.02em}
 .tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--green-ink)}
 
 main{max-width:640px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px}
@@ -90,6 +90,12 @@ table.sc{width:100%;min-width:300px;border-collapse:collapse;table-layout:fixed;
 .sc thead th{background:var(--green);color:var(--green-ink);border-color:var(--green);font-weight:600}
 .sc thead th:first-child{color:var(--green-ink)}
 .sc .tot{font-weight:700;background:var(--green-soft)}
+.sc .hc{color:var(--muted);font-size:12px}
+.sc th.sel{background:var(--under);border-color:var(--under)}
+.sc td.pick{padding:0;height:40px}
+.sc td.pick button{width:100%;height:40px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;font:inherit;font-weight:600;color:inherit}
+.sc td.pick.sel{box-shadow:inset 0 0 0 2.5px var(--under)}
+.card2{display:flex;flex-direction:column;gap:8px}
 .mk{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;font-weight:600}
 .mk.birdie{border:1.5px solid var(--under);border-radius:50%;color:var(--under)}
 .mk.eagle{background:var(--under);border-radius:50%;color:#fff}
@@ -205,6 +211,7 @@ body.course-mode #view-course{gap:10px}
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button id="tab-board" role="tab" aria-selected="true" data-tab="board">Leaderboard</button>
+    <button id="tab-join" role="tab" aria-selected="false" data-tab="join">Join</button>
     <button id="tab-team" role="tab" aria-selected="false" data-tab="team">My team</button>
     <button id="tab-course" role="tab" aria-selected="false" data-tab="course">Course</button>
     <button id="tab-host" role="tab" aria-selected="false" data-tab="host" hidden>Host</button>
@@ -231,12 +238,11 @@ body.course-mode #view-course{gap:10px}
     </div>
     </section>
 
-  <section id="view-team" hidden>
-    <div id="teamNotice" class="notice" hidden></div>
-
+  <section id="view-join" hidden>
+    <div id="joinNotice" class="notice" hidden></div>
     <form id="phoneForm" class="card" hidden novalidate>
-      <h2>Join with your cell number</h2>
-      <p class="muted">Your number links this phone to your team. No text is sent. Teammates who join the same team can all post scores.</p>
+      <h2>Join the tournament</h2>
+      <p class="muted">Enter your cell number to get your team on the board. No text is sent. Teammates who join the same team can all post scores.</p>
       <div class="field">
         <label for="phone">Cell number</label>
         <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="203 555 0123">
@@ -266,6 +272,12 @@ body.course-mode #view-course{gap:10px}
       <p id="pickErr" class="err" hidden></p>
       <button class="linkbtn" type="button" id="changeNum">Use a different number</button>
     </div>
+
+    <div id="joinedBox" class="card" hidden></div>
+  </section>
+
+  <section id="view-team" hidden>
+    <div id="teamNotice" class="notice" hidden></div>
 
     <div id="scoreBox" class="card" hidden></div>
   </section>
@@ -387,17 +399,27 @@ function mark(v,par){
   var d=v-par,c=d<=-2?"eagle":d===-1?"birdie":d===1?"bogey":d>=2?"dbl":"";
   return el("span",{class:"mk "+c,text:v});
 }
-function nine(t,start,label){
+function nine(t,start,label,o){
+  // o.hcp adds the handicap row; o.pick(h) makes score cells tappable; o.sel is the chosen hole
+  o=o||{};
   var hr=el("tr",null,el("th",{text:"Hole"})),pr=el("tr",null,el("td",{text:"Par"})),
-      xr=el("tr",null,el("td",{text:t?"Score":"Hcp"})),h,pt=0,st=0,v;
-  for(h=start;h<start+9;h++){
-    hr.append(el("th",{text:h}));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
-    if(t){v=score(t,h);if(v)st+=v;xr.append(el("td",null,mark(v,PAR[h-1])));}
-    else xr.append(el("td",{text:HCP[h-1]}));
-  }
-  hr.append(el("th",{text:label}));pr.append(el("td",{class:"tot",text:pt}));
-  xr.append(el("td",{class:"tot",text:t?(st||""):""}));
-  return el("div",{class:"sc-wrap"},el("table",{class:"sc"},el("thead",null,hr),el("tbody",null,pr,xr)));
+      cr=el("tr",null,el("td",{text:"Hcp"})),xr=el("tr",null,el("td",{text:"Score"})),h,pt=0,st=0,v;
+  for(h=start;h<start+9;h++)(function(h){
+    var on=o.sel===h;
+    hr.append(el("th",{class:on?"sel":null,text:h}));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
+    cr.append(el("td",{class:"hc",text:HCP[h-1]}));
+    if(!t)return;
+    v=score(t,h);if(v)st+=v;
+    if(o.pick)xr.append(el("td",{class:"pick"+(on?" sel":"")},el("button",{type:"button","aria-pressed":on?"true":"false",
+      "aria-label":"Hole "+h+(v?", scored "+v:", not scored"),onclick:function(){o.pick(h);}},v?mark(v,PAR[h-1]):"·")));
+    else xr.append(el("td",null,mark(v,PAR[h-1])));
+  })(h);
+  hr.append(el("th",{text:label}));pr.append(el("td",{class:"tot",text:pt}));cr.append(el("td",{class:"tot"}));
+  xr.append(el("td",{class:"tot",text:st||""}));
+  var body=el("tbody",null,pr);
+  if(o.hcp||!t)body.append(cr);
+  if(t)body.append(xr);
+  return el("div",{class:"sc-wrap"},el("table",{class:"sc"},el("thead",null,hr),body));
 }
 
 /* ---------- header ---------- */
@@ -412,7 +434,7 @@ function renderHeader(){
   $("tab-host").hidden=!S.host;
   $("tab-team").textContent=S.host?"Score":"My team";
   $("hostLink").hidden=S.host||S.tab==="host";
-  ["board","team","course","host"].forEach(function(k){
+  ["board","join","team","course","host"].forEach(function(k){
     $("tab-"+k).setAttribute("aria-selected",S.tab===k?"true":"false");
     $("view-"+k).hidden=S.tab!==k;
   });
@@ -425,7 +447,7 @@ function renderBoard(){
   n.textContent="Lost the live connection. These scores may be a little behind. Reconnecting.";
   b.append(el("div",{class:"bhead"},el("span",{text:"Pos"}),el("span",{text:"Team"}),el("span",{text:"To par"}),el("span",{text:"Thru"}),el("span",{text:"Tot"})));
   if(!S.teams.length){
-    b.append(el("div",{class:"empty",text:!S.loaded?"Loading the board":"No teams yet. Tap My team to put yours on the board."}));return;
+    b.append(el("div",{class:"empty",text:!S.loaded?"Loading the board":"No teams yet. Tap Join to put yours on the board."}));return;
   }
   ranked().forEach(function(r){
     var t=r.t,s=r.s,open=S.open===t.id,mine=t.id===S.me.teamId&&!S.host;
@@ -447,21 +469,42 @@ function activeTeamId(){
     if(S.me.teamId&&teamById(S.me.teamId))return S.me.teamId;
     return S.teams.length?S.teams[0].id:null;
   }
-  return S.me.teamId&&teamById(S.me.teamId)?S.me.teamId:null;
+  if(S.me.teamId&&teamById(S.me.teamId))return S.me.teamId;
+  // #demo shows the first team's scorecard for a look at the layout; posting still needs a joined phone
+  return location.hash==="#demo"&&S.teams.length?S.teams[0].id:null;
 }
 function renderTeam(){
-  var note=$("teamNotice"),pf=$("phoneForm"),pb=$("pickBox"),sb=$("scoreBox");
-  note.hidden=pf.hidden=pb.hidden=sb.hidden=true;
+  var note=$("teamNotice"),sb=$("scoreBox");
+  note.hidden=sb.hidden=true;note.textContent="";
   if(!S.loaded){note.hidden=false;note.textContent="Loading teams";return;}
   var id=activeTeamId();
   if(id){sb.hidden=false;renderScore(teamById(id));return;}
-  if(S.host){note.hidden=false;note.textContent="Add a team in the Host tab first, then post scores here.";return;}
+  note.hidden=false;
+  if(S.host){note.textContent="Add a team in the Host tab first, then post scores here.";return;}
+  note.append("You're not on a team yet. ",el("button",{type:"button",class:"btn small",style:"margin-top:8px;display:block",onclick:function(){S.tab="join";renderAll();}},"Join the tournament"));
+}
+function myTeam(){return S.me.teamId?teamById(S.me.teamId):null;}
+function renderJoin(){
+  var note=$("joinNotice"),pf=$("phoneForm"),pb=$("pickBox"),jb=$("joinedBox");
+  note.hidden=pf.hidden=pb.hidden=jb.hidden=true;
+  if(!S.loaded){note.hidden=false;note.textContent="Loading teams";return;}
+  var t=myTeam();
+  if(t){
+    jb.hidden=false;jb.textContent="";
+    jb.append(el("h2",{text:"You're in"}),
+      el("div",{class:"teamline"},el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
+        el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+(t.members===1?"1 phone":t.members+" phones")+" on this team"}))),
+      el("p",{class:"muted",text:"Teammates join the same way: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
+      el("button",{type:"button",class:"btn",onclick:function(){S.tab="team";renderAll();window.scrollTo(0,0);}},"Open my scorecard"),
+      el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();}},"Use a different number"));
+    return;
+  }
   if(!S.me.phone){pf.hidden=false;return;}
   pb.hidden=false;
   $("pickHint").textContent="Number ending "+S.me.phone.slice(-4)+" isn't on a team yet.";
   var sel=$("existing"),keep=sel.value;sel.textContent="";
   S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));})
-    .forEach(function(t){sel.append(el("option",{value:t.id,text:String(t.name||"Team")}));});
+    .forEach(function(x){sel.append(el("option",{value:x.id,text:String(x.name||"Team")}));});
   if(keep&&teamById(keep))sel.value=keep;
   $("joinExisting").hidden=!S.teams.length;
 }
@@ -481,14 +524,8 @@ function renderScore(t){
     el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
       el("div",{class:"muted",text:s.thru===18?"Round complete · "+s.strokes+" strokes":s.thru?"Thru "+s.thru+" · "+s.strokes+" strokes":"No holes posted yet"})),
     el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})));
-  var grid=el("div",{class:"holes",role:"group","aria-label":"Holes"});
-  for(var i=1;i<=18;i++)(function(i){
-    var v=score(t,i);
-    grid.append(el("button",{type:"button",class:"hole"+(v?" done":""),"aria-pressed":i===h?"true":"false",
-      "aria-label":"Hole "+i+(v?", scored "+v:", not scored"),
-      onclick:function(){pickHole(t,i);renderTeam();}},el("i",{text:i}),el("b",{text:v||"·"})));
-  })(i);
-  sb.append(grid);
+  var opts={hcp:true,sel:h,pick:function(n){pickHole(t,n);renderTeam();}};
+  sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts)));
   var busy=S.busy;
   sb.append(el("div",{class:"entry"},
     el("div",{class:"hinfo"},el("strong",{text:"Hole "+h}),el("span",{text:"Par "+par+" · Hcp "+HCP[h-1]})),
@@ -500,7 +537,7 @@ function renderScore(t){
       el("button",{type:"button",class:"btn",disabled:busy||(saved===S.strokes),onclick:function(){saveHole(t,h,S.strokes);}},
         busy?"Saving":saved===S.strokes?"Posted":saved?"Update hole "+h:"Post hole "+h),
       saved?el("button",{type:"button",class:"btn ghost",disabled:busy,onclick:function(){saveHole(t,h,null);}},"Clear"):null)));
-  if(!S.host)sb.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();renderAll();}},"Not your team? Use a different number"));
+  if(!S.host)sb.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.tab="join";renderAll();}},"Not your team? Change it in Join"));
 }
 function saveHole(t,h,v){
   if(S.busy)return;
@@ -671,7 +708,7 @@ $("phoneForm").addEventListener("submit",function(e){
   var d=cleanPhone($("phone").value),err=$("phoneErr");
   if(!d){err.hidden=false;err.textContent="Enter a 10-digit cell number, like 203 555 0123.";return;}
   err.hidden=true;
-  api("/api/me",{phone:d}).then(function(r){S.me={phone:d,teamId:r.teamId||null};remember();renderAll();},failed);
+  api("/api/me",{phone:d}).then(function(r){S.me={phone:d,teamId:r.teamId||null};if(S.me.teamId)S.tab="team";remember();renderAll();},failed);
 });
 $("changeNum").addEventListener("click",function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();});
 function pickErr(m){var p=$("pickErr");p.hidden=!m;p.textContent=m||"";}
@@ -681,14 +718,14 @@ $("newTeamForm").addEventListener("submit",function(e){
   if(!nm){pickErr("Give your team a name.");return;}
   if(S.busy)return;pickErr("");S.busy=true;$("createBtn").disabled=true;
   api("/api/team",{phone:S.me.phone,name:nm}).then(function(r){
-    S.busy=false;$("createBtn").disabled=false;$("newTeam").value="";S.me.teamId=r.teamId;remember();renderAll();
+    S.busy=false;$("createBtn").disabled=false;$("newTeam").value="";S.me.teamId=r.teamId;S.tab="team";remember();renderAll();
   },function(x){S.busy=false;$("createBtn").disabled=false;pickErr(x.message);});
 });
 $("joinBtn").addEventListener("click",function(){
   var id=$("existing").value;if(!id||S.busy)return;
   S.busy=true;$("joinBtn").disabled=true;pickErr("");
   api("/api/team/join",{phone:S.me.phone,teamId:id}).then(function(r){
-    S.busy=false;$("joinBtn").disabled=false;S.me.teamId=r.teamId;remember();renderAll();
+    S.busy=false;$("joinBtn").disabled=false;S.me.teamId=r.teamId;S.tab="team";remember();renderAll();
   },function(x){S.busy=false;$("joinBtn").disabled=false;pickErr(x.message);});
 });
 
@@ -750,7 +787,7 @@ $("hostLink").addEventListener("click",function(){S.tab="host";renderAll();windo
 document.querySelector(".tabs").addEventListener("click",function(e){
   var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;if(S.tab==="course"){S.courseHole=null;if(S.gpsOn)gpsStart();window.scrollTo(0,0);}renderAll();
 });
-function renderAll(){renderHeader();renderBoard();renderTeam();renderCourse();renderHost();}
+function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();renderCourse();renderHost();}
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
