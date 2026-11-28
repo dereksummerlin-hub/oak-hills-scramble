@@ -1,4 +1,4 @@
-# Oak Hills Scramble
+# Turkey Bowl Invitational (Oak Hills Scramble)
 
 Live scramble scoring for Oak Hills Park (Norwalk, CT, par 71). Teams open one link, join with a cell number and
 post a score per hole; everyone sees the leaderboard update live.

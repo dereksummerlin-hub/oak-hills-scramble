@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Oak Hills Scramble</title>
+<title>Turkey Bowl Invitational</title>
+<link rel="icon" href="/icon-180.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Turkey Bowl">
+<meta name="theme-color" content="#1d5638">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -40,15 +44,17 @@ button{cursor:pointer}
 [hidden]{display:none!important}
 
 .mast{background:var(--green);color:var(--green-ink)}
-.mast-in{max-width:640px;margin:0 auto;padding:18px 16px 12px}
+.mast-in{max-width:640px;margin:0 auto;padding:14px 16px 10px;display:flex;align-items:center;gap:14px}
+.logo{width:84px;height:84px;flex:none;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.mast-text{min-width:0}
 .status{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
 .dot{width:9px;height:9px;border-radius:50%;background:#ffd35a}
 .dot.on{background:#7dffb0;animation:pulse 2s infinite}
 .dot.bad{background:#ff8f84}
 @keyframes pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
-h1{font-family:var(--display);font-weight:700;font-size:38px;line-height:1;margin:8px 0 6px;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
-.sub{margin:0;font-size:14px;opacity:.85}
+h1{font-family:var(--display);font-weight:700;font-size:30px;line-height:1;margin:6px 0 5px;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
+.sub{margin:0;font-size:13px;opacity:.85}
 .tabs{max-width:640px;margin:0 auto;padding:0 16px;display:flex;gap:4px}
 .tabs button{flex:1;white-space:nowrap;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 2px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--green-ink)}
@@ -190,9 +196,12 @@ body.course-mode #view-course{gap:10px}
 <body>
 <header class="mast">
   <div class="mast-in">
-    <p class="status" role="status"><span id="dot" class="dot"></span><span id="liveText">Connecting to live scores</span></p>
-    <h1 id="tName">Oak Hills Scramble</h1>
-    <p class="sub">Oak Hills Park · Norwalk, CT · Par 71 · Scramble</p>
+    <img class="logo" src="/logo.webp" width="84" height="84" alt="Turkey Bowl Invitational logo">
+    <div class="mast-text">
+      <p class="status" role="status"><span id="dot" class="dot"></span><span id="liveText">Connecting to live scores</span></p>
+      <h1 id="tName">Turkey Bowl Invitational</h1>
+      <p class="sub">Oak Hills Park · Norwalk, CT · Par 71 · Scramble</p>
+    </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button id="tab-board" role="tab" aria-selected="true" data-tab="board">Leaderboard</button>
@@ -273,7 +282,7 @@ body.course-mode #view-course{gap:10px}
     <div class="card">
       <h2>Tournament name</h2>
       <form id="nameForm" novalidate style="display:flex;gap:8px">
-        <input id="evName" type="text" maxlength="40" aria-label="Tournament name" placeholder="Oak Hills Scramble">
+        <input id="evName" type="text" maxlength="40" aria-label="Tournament name" placeholder="Turkey Bowl Invitational">
         <button class="btn small" type="submit" style="height:50px">Save</button>
       </form>
     </div>
@@ -393,7 +402,7 @@ function nine(t,start,label){
 
 /* ---------- header ---------- */
 function renderHeader(){
-  var nm=(S.name&&S.name.trim())||"Oak Hills Scramble";
+  var nm=(S.name&&S.name.trim())||"Turkey Bowl Invitational";
   $("tName").textContent=nm;document.title=nm;
   var dot=$("dot"),txt=$("liveText");
   if(S.live){dot.className="dot on";txt.textContent="Live";}

@@ -12,6 +12,11 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const FILE = path.join(DATA_DIR, 'scores.json');
 const PIN_FILE = path.join(DATA_DIR, 'host-pin');
 const PAGE = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
+// The few picture files the page uses, read once at start.
+const FILES = {};
+for (const [url, file, type] of [['/logo.webp', 'logo.webp', 'image/webp'], ['/icon-180.png', 'icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'icon-180.png', 'image/png']]) {
+  try { FILES[url] = { body: fs.readFileSync(path.join(__dirname, 'public', file)), type }; } catch {}
+}
 const MAX_TEAMS = 80;
 const MAX_PHONES = 8;
 
@@ -173,6 +178,7 @@ const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (url === '/' || url === '/index.html') return send(res, 200, req.method === 'HEAD' ? '' : PAGE, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+    if (FILES[url]) return send(res, 200, req.method === 'HEAD' ? '' : FILES[url].body, { 'content-type': FILES[url].type, 'cache-control': 'public, max-age=3600' });
     if (url === '/api/health') return send(res, 200, { ok: true });
     if (url === '/api/state') return send(res, 200, publicState());
     if (url === '/api/events') {
