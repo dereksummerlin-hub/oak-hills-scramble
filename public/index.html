@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oak Hills Scramble</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a clubhouse scoreboard. Green masthead, one white board of rows, red numbers under par. Phone first, single column. */
+:root{
+  --bg:#f1f4ee; --surface:#ffffff; --ink:#15241b; --muted:#5d6c62; --line:#d8dfd5;
+  --green:#1d5638; --green-ink:#f4f8f2; --green-soft:#e3ece3;
+  --under:#c0281d; --warn:#8a5a00; --warn-bg:#fbf1d8;
+  --display:"Barlow Condensed","Arial Narrow",Impact,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1612; --surface:#17221c; --ink:#e7efe8; --muted:#98a89d; --line:#2a3a30;
+    --green:#1f5d3d; --green-ink:#f1f7f0; --green-soft:#1f2f26;
+    --under:#ff7466; --warn:#f2c86b; --warn-bg:#33290f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1612; --surface:#17221c; --ink:#e7efe8; --muted:#98a89d; --line:#2a3a30;
+  --green:#1f5d3d; --green-ink:#f1f7f0; --green-soft:#1f2f26;
+  --under:#ff7466; --warn:#f2c86b; --warn-bg:#33290f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--under);outline-offset:2px}
+[hidden]{display:none!important}
+
+.mast{background:var(--green);color:var(--green-ink)}
+.mast-in{max-width:640px;margin:0 auto;padding:18px 16px 12px}
+.status{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
+.dot{width:9px;height:9px;border-radius:50%;background:#ffd35a}
+.dot.on{background:#7dffb0;animation:pulse 2s infinite}
+.dot.bad{background:#ff8f84}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
+h1{font-family:var(--display);font-weight:700;font-size:38px;line-height:1;margin:8px 0 6px;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
+.sub{margin:0;font-size:14px;opacity:.85}
+.tabs{max-width:640px;margin:0 auto;padding:0 16px;display:flex;gap:4px}
+.tabs button{flex:1;background:transparent;border:0;border-bottom:4px solid transparent;color:var(--green-ink);opacity:.7;padding:12px 4px;font-family:var(--display);font-size:19px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--green-ink)}
+
+main{max-width:640px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px}
+section{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+h2{font-family:var(--display);font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;margin:0}
+p{margin:0}
+.muted{color:var(--muted);font-size:14px}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:12px 14px;font-size:14px;font-weight:500}
+
+/* leaderboard */
+.board{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bhead,.brow{display:grid;grid-template-columns:38px minmax(0,1fr) 58px 46px 44px;align-items:center;gap:4px;padding:0 12px}
+.bhead{background:var(--green-soft);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);height:32px}
+.bhead span:nth-child(n+3),.brow .num{text-align:center}
+.brow{width:100%;background:none;border:0;border-top:1px solid var(--line);min-height:56px;text-align:left}
+.brow .pos{font-family:var(--display);font-size:20px;font-weight:600;color:var(--muted)}
+.brow .name{font-weight:600;font-size:17px;overflow-wrap:anywhere;padding:8px 0}
+.brow .name small{display:block;font-weight:500;font-size:12px;color:var(--green);letter-spacing:.04em;text-transform:uppercase}
+.num{font-family:var(--display);font-variant-numeric:tabular-nums;font-size:20px;font-weight:500}
+.topar{font-size:28px;font-weight:700}
+.under{color:var(--under)}
+.detail{border-top:1px dashed var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+
+/* scorecard tables */
+.sc-wrap{overflow-x:auto}
+table.sc{width:100%;min-width:300px;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;background:var(--surface)}
+.sc th,.sc td{border:1px solid var(--line);text-align:center;padding:5px 0;font-size:14px;height:32px}
+.sc th:first-child,.sc td:first-child{width:46px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sc thead th{background:var(--green);color:var(--green-ink);border-color:var(--green);font-weight:600}
+.sc thead th:first-child{color:var(--green-ink)}
+.sc .tot{font-weight:700;background:var(--green-soft)}
+.mk{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;font-weight:600}
+.mk.birdie{border:1.5px solid var(--under);border-radius:50%;color:var(--under)}
+.mk.eagle{background:var(--under);border-radius:50%;color:#fff}
+.mk.bogey{border:1.5px solid var(--ink)}
+.mk.dbl{background:var(--ink);color:var(--surface)}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);align-items:center}
+.key span{display:inline-flex;align-items:center;gap:5px}
+.key .mk{width:16px;height:16px}
+
+/* forms */
+label{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
+input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);padding:0 12px;font-size:18px}
+.btn{height:52px;border-radius:8px;border:0;background:var(--green);color:var(--green-ink);font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:0 18px;width:100%}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.small{height:40px;font-size:16px;width:auto}
+.btn.danger{background:var(--under);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.linkbtn{background:none;border:0;padding:6px 0;color:var(--muted);text-decoration:underline;font-size:14px;align-self:flex-start}
+.field{display:flex;flex-direction:column}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.err{color:var(--under);font-size:14px;font-weight:500}
+
+/* scoring */
+.teamline{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.teamline .tn{font-family:var(--display);font-size:28px;font-weight:700;text-transform:uppercase;line-height:1;overflow-wrap:anywhere}
+.teamline .big{font-family:var(--display);font-size:46px;font-weight:700;line-height:.9}
+.holes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.hole{border:1.5px solid var(--line);background:var(--surface);border-radius:8px;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:0}
+.hole i{font-style:normal;font-size:11px;color:var(--muted);font-weight:600}
+.hole b{font-family:var(--display);font-size:22px;line-height:1}
+.hole.done{background:var(--green-soft);border-color:var(--green-soft)}
+.hole[aria-pressed="true"]{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
+.entry{background:var(--bg);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.entry .hinfo{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--display);text-transform:uppercase}
+.entry .hinfo strong{font-size:26px}
+.entry .hinfo span{font-size:17px;color:var(--muted);font-weight:500}
+.stepper{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;gap:8px}
+.stepper button{height:72px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-size:36px;font-weight:500;line-height:1}
+.stepper .val{text-align:center}
+.stepper .val b{display:block;font-family:var(--display);font-size:64px;line-height:.95;font-variant-numeric:tabular-nums}
+.stepper .val span{font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rowbtns{display:flex;gap:8px}
+.rowbtns .btn.ghost{width:auto;flex:none}
+.toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:608px;margin:0 auto;background:var(--ink);color:var(--surface);padding:12px 14px;border-radius:8px;font-weight:500;font-size:15px;text-align:center}
+.hostteam{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.hostteam div{min-width:0}
+.hostteam strong{display:block;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="mast-in">
+    <p class="status" role="status"><span id="dot" class="dot"></span><span id="liveText">Connecting to live scores</span></p>
+    <h1 id="tName">Oak Hills Scramble</h1>
+    <p class="sub">Oak Hills Park · Norwalk, CT · Par 71 · Scramble</p>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button id="tab-board" role="tab" aria-selected="true" data-tab="board">Leaderboard</button>
+    <button id="tab-team" role="tab" aria-selected="false" data-tab="team">My team</button>
+    <button id="tab-host" role="tab" aria-selected="false" data-tab="host" hidden>Host</button>
+  </nav>
+</header>
+
+<main>
+  <section id="view-board">
+    <div id="boardNotice" class="notice" hidden></div>
+    <div id="board" class="board"></div>
+    <div class="key" aria-label="Scorecard key">
+      <span><i class="mk eagle"></i>Eagle or better</span>
+      <span><i class="mk birdie"></i>Birdie</span>
+      <span><i class="mk bogey"></i>Bogey</span>
+      <span><i class="mk dbl"></i>Double or worse</span>
+    </div>
+    <div class="card">
+      <h2>Course card</h2>
+      <div id="courseCard"></div>
+    </div>
+  </section>
+
+  <section id="view-team" hidden>
+    <div id="teamNotice" class="notice" hidden></div>
+
+    <form id="phoneForm" class="card" hidden novalidate>
+      <h2>Join with your cell number</h2>
+      <p class="muted">Your number links this phone to your team. No text is sent. Teammates who join the same team can all post scores.</p>
+      <div class="field">
+        <label for="phone">Cell number</label>
+        <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="203 555 0123">
+      </div>
+      <p id="phoneErr" class="err" hidden></p>
+      <button class="btn" type="submit">Continue</button>
+    </form>
+
+    <div id="pickBox" class="card" hidden>
+      <h2>Pick your team</h2>
+      <p class="muted" id="pickHint"></p>
+      <form id="newTeamForm" novalidate style="display:flex;flex-direction:column;gap:12px">
+        <div class="field">
+          <label for="newTeam">New team name</label>
+          <input id="newTeam" type="text" maxlength="30" autocomplete="off" placeholder="The Mulligans">
+        </div>
+        <button class="btn" type="submit" id="createBtn">Create team</button>
+      </form>
+      <div id="joinExisting" style="display:flex;flex-direction:column;gap:12px" hidden>
+        <p class="or">or</p>
+        <div class="field">
+          <label for="existing">Join a team already on the board</label>
+          <select id="existing"></select>
+        </div>
+        <button class="btn ghost" type="button" id="joinBtn">Join this team</button>
+      </div>
+      <p id="pickErr" class="err" hidden></p>
+      <button class="linkbtn" type="button" id="changeNum">Use a different number</button>
+    </div>
+
+    <div id="scoreBox" class="card" hidden></div>
+  </section>
+
+  <section id="view-host" hidden>
+    <form id="pinForm" class="card" novalidate>
+      <h2>Host sign-in</h2>
+      <p class="muted">Enter the host PIN to add teams, fix scores and rename the event.</p>
+      <div class="field"><label for="pin">Host PIN</label><input id="pin" type="tel" inputmode="numeric" autocomplete="off"></div>
+      <p id="pinErr" class="err" hidden></p>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <div id="hostPanel" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <h2>Tournament name</h2>
+      <form id="nameForm" novalidate style="display:flex;gap:8px">
+        <input id="evName" type="text" maxlength="40" aria-label="Tournament name" placeholder="Oak Hills Scramble">
+        <button class="btn small" type="submit" style="height:50px">Save</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Add a team</h2>
+      <form id="hostAdd" novalidate style="display:flex;flex-direction:column;gap:12px">
+        <div class="field"><label for="haName">Team name</label><input id="haName" type="text" maxlength="30" autocomplete="off"></div>
+        <div class="field"><label for="haPhone">Captain's cell (optional)</label><input id="haPhone" type="tel" inputmode="tel" autocomplete="off"></div>
+        <p id="haErr" class="err" hidden></p>
+        <button class="btn" type="submit">Add team</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Teams</h2>
+      <p class="muted">You can post or fix any team's scores from the Score tab. Cell numbers are only shown here.</p>
+      <div id="hostTeams"></div>
+      <button class="btn ghost" type="button" id="resetBtn">Clear all scores</button>
+    </div>
+    <button class="linkbtn" type="button" id="hostOut">Sign out of host</button>
+    </div>
+  </section>
+  <button class="linkbtn" type="button" id="hostLink" style="align-self:center">Host sign-in</button>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+(function(){
+"use strict";
+var PAR=[4,4,3,4,3,4,4,5,4,5,4,5,3,4,3,4,4,4];
+var HCP=[3,9,17,5,15,13,7,11,1,4,10,8,18,2,12,6,14,16];
+var MINUS="−";
+var S={teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
+  tab:"board",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
+var $=function(id){return document.getElementById(id);};
+
+function el(tag,props){
+  var n=document.createElement(tag),k,v,i,c;
+  if(props)for(k in props){v=props[k];if(v==null||v===false)continue;
+    if(k==="class")n.className=v;else if(k==="text")n.textContent=v;
+    else if(k.slice(0,2)==="on")n.addEventListener(k.slice(2),v);
+    else n.setAttribute(k,v===true?"":v);}
+  for(i=2;i<arguments.length;i++){c=arguments[i];if(c==null||c===false)continue;
+    n.append(c.nodeType?c:document.createTextNode(String(c)));}
+  return n;
+}
+function cleanPhone(v){var d=String(v||"").replace(/\D/g,"");if(d.length===11&&d[0]==="1")d=d.slice(1);return d.length===10?d:null;}
+function prettyPhone(d){return "("+d.slice(0,3)+") "+d.slice(3,6)+"-"+d.slice(6);}
+function score(t,h){var v=t.scores&&t.scores[h-1];return (typeof v==="number"&&v>0)?v:null;}
+function stats(t){var n=0,s=0,p=0,h,v;for(h=1;h<=18;h++){v=score(t,h);if(v){n++;s+=v;p+=PAR[h-1];}}return {thru:n,strokes:s,toPar:s-p};}
+function fmtPar(d){return d===0?"E":(d>0?"+"+d:MINUS+Math.abs(d));}
+function nameOf(strokes,par){
+  if(strokes===1)return "Hole in one";
+  var d=strokes-par;
+  return d<=-3?"Albatross":d===-2?"Eagle":d===-1?"Birdie":d===0?"Par":d===1?"Bogey":d===2?"Double bogey":"+"+d;
+}
+function ranked(){
+  var rows=S.teams.map(function(t){return {t:t,s:stats(t)};});
+  rows.sort(function(a,b){
+    if(!a.s.thru!==!b.s.thru)return a.s.thru?-1:1;
+    return a.s.toPar-b.s.toPar||b.s.thru-a.s.thru||String(a.t.name).localeCompare(String(b.t.name));
+  });
+  rows.forEach(function(r,i){
+    if(!r.s.thru){r.pos=MINUS;return;}
+    var first=i;while(first>0&&rows[first-1].s.thru&&rows[first-1].s.toPar===r.s.toPar)first--;
+    var tied=(first!==i)||(rows[i+1]&&rows[i+1].s.thru&&rows[i+1].s.toPar===r.s.toPar);
+    r.pos=(tied?"T":"")+(first+1);
+  });
+  return rows;
+}
+function teamById(id){for(var i=0;i<S.teams.length;i++)if(S.teams[i].id===id)return S.teams[i];return null;}
+
+function remember(){try{localStorage.setItem("oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin}));}catch(e){}}
+function recall(){try{var m=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);}}catch(e){}}
+
+var toastT=null;
+function toast(msg){var t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
+function api(path,body,asHost){
+  var h={"content-type":"application/json"};if(asHost)h["x-host-pin"]=S.pin||"";
+  return fetch(path,{method:"POST",headers:h,body:JSON.stringify(body||{})}).then(function(r){
+    return r.json().catch(function(){return {};}).then(function(j){
+      if(!r.ok){var e=new Error(j.error||"Something went wrong. Try again.");e.status=r.status;throw e;}
+      return j;
+    });
+  },function(){throw new Error("No signal. Check your connection and try again.");});
+}
+function failed(e){
+  if(e&&e.status===401&&S.host){S.host=false;S.pin=null;remember();renderAll();}
+  toast((e&&e.message)||"Something went wrong. Try again.");
+}
+
+/* ---------- scorecard tables ---------- */
+function mark(v,par){
+  if(!v)return "";
+  var d=v-par,c=d<=-2?"eagle":d===-1?"birdie":d===1?"bogey":d>=2?"dbl":"";
+  return el("span",{class:"mk "+c,text:v});
+}
+function nine(t,start,label){
+  var hr=el("tr",null,el("th",{text:"Hole"})),pr=el("tr",null,el("td",{text:"Par"})),
+      xr=el("tr",null,el("td",{text:t?"Score":"Hcp"})),h,pt=0,st=0,v;
+  for(h=start;h<start+9;h++){
+    hr.append(el("th",{text:h}));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
+    if(t){v=score(t,h);if(v)st+=v;xr.append(el("td",null,mark(v,PAR[h-1])));}
+    else xr.append(el("td",{text:HCP[h-1]}));
+  }
+  hr.append(el("th",{text:label}));pr.append(el("td",{class:"tot",text:pt}));
+  xr.append(el("td",{class:"tot",text:t?(st||""):""}));
+  return el("div",{class:"sc-wrap"},el("table",{class:"sc"},el("thead",null,hr),el("tbody",null,pr,xr)));
+}
+
+/* ---------- header ---------- */
+function renderHeader(){
+  var nm=(S.name&&S.name.trim())||"Oak Hills Scramble";
+  $("tName").textContent=nm;document.title=nm;
+  var dot=$("dot"),txt=$("liveText");
+  if(S.live){dot.className="dot on";txt.textContent="Live";}
+  else if(S.loaded){dot.className="dot bad";txt.textContent="Reconnecting";}
+  else {dot.className="dot";txt.textContent="Connecting to live scores";}
+  $("tab-host").hidden=!S.host;
+  $("tab-team").textContent=S.host?"Score":"My team";
+  $("hostLink").hidden=S.host||S.tab==="host";
+  ["board","team","host"].forEach(function(k){
+    $("tab-"+k).setAttribute("aria-selected",S.tab===k?"true":"false");
+    $("view-"+k).hidden=S.tab!==k;
+  });
+}
+
+/* ---------- leaderboard ---------- */
+function renderBoard(){
+  var b=$("board"),n=$("boardNotice");b.textContent="";
+  n.hidden=!(S.loaded&&!S.live);
+  n.textContent="Lost the live connection. These scores may be a little behind. Reconnecting.";
+  b.append(el("div",{class:"bhead"},el("span",{text:"Pos"}),el("span",{text:"Team"}),el("span",{text:"To par"}),el("span",{text:"Thru"}),el("span",{text:"Tot"})));
+  if(!S.teams.length){
+    b.append(el("div",{class:"empty",text:!S.loaded?"Loading the board":"No teams yet. Tap My team to put yours on the board."}));return;
+  }
+  ranked().forEach(function(r){
+    var t=r.t,s=r.s,open=S.open===t.id,mine=t.id===S.me.teamId&&!S.host;
+    var name=el("span",{class:"name"},String(t.name||"Team"),mine?el("small",{text:"Your team"}):null);
+    b.append(el("button",{class:"brow",type:"button","aria-expanded":open?"true":"false",
+      onclick:function(){S.open=open?null:t.id;renderBoard();}},
+      el("span",{class:"pos",text:r.pos}),name,
+      el("span",{class:"num topar"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS}),
+      el("span",{class:"num",text:s.thru===18?"F":(s.thru||MINUS)}),
+      el("span",{class:"num",text:s.thru?s.strokes:MINUS})));
+    if(open)b.append(el("div",{class:"detail"},nine(t,1,"Out"),nine(t,10,"In")));
+  });
+}
+
+/* ---------- my team / scoring ---------- */
+function activeTeamId(){
+  if(S.host){
+    if(S.scoreTeam&&teamById(S.scoreTeam))return S.scoreTeam;
+    if(S.me.teamId&&teamById(S.me.teamId))return S.me.teamId;
+    return S.teams.length?S.teams[0].id:null;
+  }
+  return S.me.teamId&&teamById(S.me.teamId)?S.me.teamId:null;
+}
+function renderTeam(){
+  var note=$("teamNotice"),pf=$("phoneForm"),pb=$("pickBox"),sb=$("scoreBox");
+  note.hidden=pf.hidden=pb.hidden=sb.hidden=true;
+  if(!S.loaded){note.hidden=false;note.textContent="Loading teams";return;}
+  var id=activeTeamId();
+  if(id){sb.hidden=false;renderScore(teamById(id));return;}
+  if(S.host){note.hidden=false;note.textContent="Add a team in the Host tab first, then post scores here.";return;}
+  if(!S.me.phone){pf.hidden=false;return;}
+  pb.hidden=false;
+  $("pickHint").textContent="Number ending "+S.me.phone.slice(-4)+" isn't on a team yet.";
+  var sel=$("existing"),keep=sel.value;sel.textContent="";
+  S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));})
+    .forEach(function(t){sel.append(el("option",{value:t.id,text:String(t.name||"Team")}));});
+  if(keep&&teamById(keep))sel.value=keep;
+  $("joinExisting").hidden=!S.teams.length;
+}
+function pickHole(t,h){S.hole=h;S.strokes=score(t,h)||PAR[h-1];S.strokesFor=t.id+":"+h;}
+function nextOpen(t,from){for(var i=1;i<=18;i++){var h=((from-1+i)%18)+1;if(!score(t,h))return h;}return null;}
+function renderScore(t){
+  var sb=$("scoreBox");sb.textContent="";
+  if(S.strokesFor.split(":")[0]!==t.id){pickHole(t,nextOpen(t,18)||1);}
+  var s=stats(t),h=S.hole,par=PAR[h-1],saved=score(t,h);
+  if(S.host){
+    var sel=el("select",{id:"scoreSel","aria-label":"Team to score",onchange:function(e){S.scoreTeam=e.target.value;renderTeam();}});
+    S.teams.forEach(function(x){sel.append(el("option",{value:x.id,text:String(x.name||"Team")}));});
+    sel.value=t.id;
+    sb.append(el("div",{class:"field"},el("label",{for:"scoreSel",text:"Posting scores for"}),sel));
+  }
+  sb.append(el("div",{class:"teamline"},
+    el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
+      el("div",{class:"muted",text:s.thru===18?"Round complete · "+s.strokes+" strokes":s.thru?"Thru "+s.thru+" · "+s.strokes+" strokes":"No holes posted yet"})),
+    el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})));
+  var grid=el("div",{class:"holes",role:"group","aria-label":"Holes"});
+  for(var i=1;i<=18;i++)(function(i){
+    var v=score(t,i);
+    grid.append(el("button",{type:"button",class:"hole"+(v?" done":""),"aria-pressed":i===h?"true":"false",
+      "aria-label":"Hole "+i+(v?", scored "+v:", not scored"),
+      onclick:function(){pickHole(t,i);renderTeam();}},el("i",{text:i}),el("b",{text:v||"·"})));
+  })(i);
+  sb.append(grid);
+  var busy=S.busy;
+  sb.append(el("div",{class:"entry"},
+    el("div",{class:"hinfo"},el("strong",{text:"Hole "+h}),el("span",{text:"Par "+par+" · Hcp "+HCP[h-1]})),
+    el("div",{class:"stepper"},
+      el("button",{type:"button","aria-label":"One stroke fewer",disabled:busy||S.strokes<=1,onclick:function(){S.strokes=Math.max(1,S.strokes-1);renderTeam();}},MINUS),
+      el("div",{class:"val","aria-live":"polite"},el("b",{class:S.strokes<par?"under":"",text:S.strokes}),el("span",{text:nameOf(S.strokes,par)})),
+      el("button",{type:"button","aria-label":"One stroke more",disabled:busy||S.strokes>=12,onclick:function(){S.strokes=Math.min(12,S.strokes+1);renderTeam();}},"+")),
+    el("div",{class:"rowbtns"},
+      el("button",{type:"button",class:"btn",disabled:busy||(saved===S.strokes),onclick:function(){saveHole(t,h,S.strokes);}},
+        busy?"Saving":saved===S.strokes?"Posted":saved?"Update hole "+h:"Post hole "+h),
+      saved?el("button",{type:"button",class:"btn ghost",disabled:busy,onclick:function(){saveHole(t,h,null);}},"Clear"):null)));
+  if(!S.host)sb.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();renderAll();}},"Not your team? Use a different number"));
+}
+function saveHole(t,h,v){
+  if(S.busy)return;
+  S.busy=true;renderTeam();
+  var req=S.host?api("/api/host/score",{teamId:t.id,hole:h,strokes:v},true):api("/api/score",{phone:S.me.phone,hole:h,strokes:v});
+  req.then(function(){
+    S.busy=false;
+    var cur=teamById(t.id)||t,sc=(cur.scores||[]).slice();sc[h-1]=v;
+    var merged={id:cur.id,name:cur.name,scores:sc};
+    cur.scores=sc;
+    if(v){var nx=nextOpen(merged,h);pickHole(merged,nx||h);toast("Hole "+h+" posted: "+v+" ("+nameOf(v,PAR[h-1])+")");}
+    else {pickHole(merged,h);toast("Hole "+h+" cleared");}
+    renderAll();
+  },function(e){
+    S.busy=false;
+    if(e&&e.status===403&&!S.host){S.me.teamId=null;remember();}
+    failed(e);renderAll();
+  });
+}
+
+/* ---------- join ---------- */
+function lookUpMe(){
+  if(!S.me.phone)return;
+  api("/api/me",{phone:S.me.phone}).then(function(r){
+    if(r.teamId!==S.me.teamId){S.me.teamId=r.teamId||null;remember();renderAll();}
+  },function(){});
+}
+$("phoneForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var d=cleanPhone($("phone").value),err=$("phoneErr");
+  if(!d){err.hidden=false;err.textContent="Enter a 10-digit cell number, like 203 555 0123.";return;}
+  err.hidden=true;
+  api("/api/me",{phone:d}).then(function(r){S.me={phone:d,teamId:r.teamId||null};remember();renderAll();},failed);
+});
+$("changeNum").addEventListener("click",function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();});
+function pickErr(m){var p=$("pickErr");p.hidden=!m;p.textContent=m||"";}
+$("newTeamForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var nm=$("newTeam").value.trim();
+  if(!nm){pickErr("Give your team a name.");return;}
+  if(S.busy)return;pickErr("");S.busy=true;$("createBtn").disabled=true;
+  api("/api/team",{phone:S.me.phone,name:nm}).then(function(r){
+    S.busy=false;$("createBtn").disabled=false;$("newTeam").value="";S.me.teamId=r.teamId;remember();renderAll();
+  },function(x){S.busy=false;$("createBtn").disabled=false;pickErr(x.message);});
+});
+$("joinBtn").addEventListener("click",function(){
+  var id=$("existing").value;if(!id||S.busy)return;
+  S.busy=true;$("joinBtn").disabled=true;pickErr("");
+  api("/api/team/join",{phone:S.me.phone,teamId:id}).then(function(r){
+    S.busy=false;$("joinBtn").disabled=false;S.me.teamId=r.teamId;remember();renderAll();
+  },function(x){S.busy=false;$("joinBtn").disabled=false;pickErr(x.message);});
+});
+
+/* ---------- host ---------- */
+function refreshHost(){
+  if(!S.host||S.hostRev===S.rev)return;
+  var rev=S.rev;
+  api("/api/host/check",{},true).then(function(r){S.hostRev=rev;S.hostTeams=r.teams||[];renderHost();},function(e){if(e.status===401)failed(e);});
+}
+function renderHost(){
+  $("pinForm").hidden=S.host;$("hostPanel").hidden=!S.host;
+  if(!S.host)return;
+  var inp=$("evName");
+  if(document.activeElement!==inp)inp.value=S.name||"";
+  var box=$("hostTeams");box.textContent="";
+  if(!S.teams.length){box.append(el("p",{class:"muted",text:"No teams yet."}));}
+  var phones={};S.hostTeams.forEach(function(t){phones[t.id]=t.phones||[];});
+  S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(t){
+    var list=phones[t.id]||[],armed=S.armed===t.id;
+    box.append(el("div",{class:"hostteam"},
+      el("div",null,el("strong",{text:String(t.name||"Team")}),el("span",{class:"muted",text:list.length?list.map(prettyPhone).join(", "):"No cell numbers joined"})),
+      el("button",{type:"button",class:"btn small "+(armed?"danger":"ghost"),onclick:function(){
+        if(!armed){S.armed=t.id;renderHost();return;}
+        S.armed=null;api("/api/host/remove",{teamId:t.id},true).then(function(){toast("Team removed");},failed);
+      }},armed?"Tap again to remove":"Remove")));
+  });
+  var rb=$("resetBtn");rb.textContent=S.armed==="__all"?"Tap again to clear every score":"Clear all scores";
+  rb.className="btn "+(S.armed==="__all"?"danger":"ghost");rb.disabled=!S.teams.length||S.busy;
+}
+$("pinForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var err=$("pinErr");S.pin=$("pin").value.trim();
+  api("/api/host/check",{},true).then(function(r){
+    err.hidden=true;$("pin").value="";S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;remember();renderAll();
+  },function(x){S.pin=null;err.hidden=false;err.textContent=x.message;});
+});
+$("hostOut").addEventListener("click",function(){S.host=false;S.pin=null;S.tab="board";remember();renderAll();});
+$("nameForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  api("/api/host/name",{name:$("evName").value.trim()},true).then(function(){$("evName").blur();toast("Name saved");},failed);
+});
+$("hostAdd").addEventListener("submit",function(e){
+  e.preventDefault();if(S.busy)return;
+  var nm=$("haName").value.trim(),raw=$("haPhone").value.trim(),err=$("haErr");
+  if(!nm){err.hidden=false;err.textContent="Enter a team name.";return;}
+  err.hidden=true;S.busy=true;
+  api("/api/host/team",{name:nm,phone:raw||null},true).then(function(){
+    S.busy=false;$("haName").value="";$("haPhone").value="";toast(nm+" added");
+  },function(x){S.busy=false;err.hidden=false;err.textContent=x.message;});
+});
+$("resetBtn").addEventListener("click",function(){
+  if(S.armed!=="__all"){S.armed="__all";renderHost();return;}
+  S.armed=null;
+  api("/api/host/clear",{},true).then(function(){S.strokesFor="";toast("All scores cleared");renderAll();},failed);
+});
+$("hostLink").addEventListener("click",function(){S.tab="host";renderAll();window.scrollTo(0,0);});
+
+/* ---------- tabs + live ---------- */
+document.querySelector(".tabs").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;renderAll();
+});
+function renderAll(){renderHeader();renderBoard();renderTeam();renderHost();}
+function apply(st){
+  if(!st||!Array.isArray(st.teams))return;
+  if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
+  S.teams=st.teams;S.name=st.name||"";S.rev=st.rev;S.loaded=true;
+  if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
+  if(S.me.phone&&!S.me.teamId)lookUpMe();
+  refreshHost();renderAll();
+}
+function pull(){fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json();}).then(apply,function(){});}
+function listen(){
+  if(!window.EventSource)return;
+  var es=new EventSource("/api/events");
+  es.onopen=function(){S.live=true;renderHeader();renderBoard();};
+  es.onmessage=function(m){S.live=true;try{apply(JSON.parse(m.data));}catch(e){}};
+  es.onerror=function(){S.live=false;renderHeader();renderBoard();if(es.readyState===2)setTimeout(listen,5000);};
+}
+$("courseCard").append(nine(null,1,"Out"),el("div",{style:"height:8px"}),nine(null,10,"In"));
+recall();renderAll();pull();listen();
+setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)pull();});
+if(S.pin){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();},function(e){if(e.status===401){S.pin=null;remember();}});}
+})();
+</script>
+</body>
+</html>
