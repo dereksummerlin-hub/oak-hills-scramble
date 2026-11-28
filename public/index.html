@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Turkey Bowl Invitational</title>
+<title>Turkey Bowl Invitational 2027</title>
 <link rel="icon" href="/icon-180.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Turkey Bowl">
@@ -233,7 +233,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
     <img class="logo" src="/logo.svg" width="84" height="84" alt="Turkey Bowl Invitational logo">
     <div class="mast-text">
       <p class="status" role="status"><span id="dot" class="dot"></span><span id="liveText">Connecting to live scores</span></p>
-      <h1 id="tName">Turkey Bowl Invitational</h1>
+      <h1 id="tName">Turkey Bowl Invitational 2027</h1>
       <p class="sub">Oak Hills Park · Norwalk, CT · Par 71 · Scramble</p>
     </div>
   </div>
@@ -404,7 +404,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
     <div class="card">
       <h2>Tournament name</h2>
       <form id="nameForm" novalidate style="display:flex;gap:8px">
-        <input id="evName" type="text" maxlength="40" aria-label="Tournament name" placeholder="Turkey Bowl Invitational">
+        <input id="evName" type="text" maxlength="40" aria-label="Tournament name" placeholder="Turkey Bowl Invitational 2027">
         <button class="btn small" type="submit" style="height:50px">Save</button>
       </form>
     </div>
@@ -461,6 +461,40 @@ var S={fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},
   tab:"board",tee:"White",courseHole:null,gpsOn:false,gps:null,gpsErr:"",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
 var $=function(id){return document.getElementById(id);};
 
+// A made-up finished tournament for trying the Playoff page: open the page with #playoff-demo.
+// Nothing in it comes from, or is sent to, the server.
+var DEMO=location.hash==="#playoff-demo";
+function demoState(){
+  function card(under){ // par on every hole, minus one on the listed holes, plus one on negative entries
+    var sc=PAR.slice();under.forEach(function(h){if(h>0)sc[h-1]-=1;else sc[-h-1]+=1;});return sc;
+  }
+  var T=[
+    ["d1","Fleetwood's Dad",["Pete","Marcus","Ollie","Whit"],[1,2,4,6,8,8,10,12,14,16,17],"d1"],
+    ["d2","Dan Lane",["Dan","Rory","Jake","Sully"],[1,3,4,7,8,10,10,12,13,16,18],"d2"],
+    ["d3","Turkey Boys",["You","Chris","Matt","Tony"],[2,6,8,10,12,14,16,18],"d1"],
+    ["d4","The Mulligans",["Ed","Vince","Ray","Hal"],[1,8,10,12,15,17],"d1"],
+    ["d5","Bogey Boys",["Nick","Sal","Gus","Lou"],[8,10,12,-5,-15],"d2"],
+    ["d6","Grip It & Sip It",["Al","Bo","Cy","Dex"],[10,-3,-9,-14],"d1"]
+  ];
+  return {name:"",rev:1,fee:{amount:0,per:"player",venmo:""},playoff:{a:"d1",b:"d2",winner:null},
+    teams:T.map(function(t){return {id:t[0],name:t[1],players:t[2],scores:card(t[3]),members:1,paid:true,pick:t[4]};})};
+}
+function demoApi(path,body){
+  var d=S.demo,po=d.playoff,ok=true;
+  if(path==="/api/pick"){d.teams.forEach(function(t){if(t.id===S.me.teamId)t.pick=body.teamId;});}
+  else if(path==="/api/host/winner"){po.winner=body.teamId||null;}
+  else if(path==="/api/host/playoff"){
+    if(body.a&&body.a===body.b)return Promise.reject(new Error("Choose two different teams."));
+    po.a=body.a||null;po.b=body.b||null;po.winner=null;
+    d.teams.forEach(function(t){if(t.pick!==po.a&&t.pick!==po.b)t.pick=null;});
+  }
+  else if(path==="/api/host/check"||path==="/api/me"){return Promise.resolve({ok:true,teams:[],teamId:S.me.teamId});}
+  else ok=false;
+  if(!ok)return Promise.reject(new Error("This is a demo, so that isn't saved."));
+  d.rev++;setTimeout(function(){apply(d);},0);
+  return Promise.resolve({ok:true});
+}
+
 function el(tag,props){
   var n=document.createElement(tag),k,v,i,c;
   if(props)for(k in props){v=props[k];if(v==null||v===false)continue;
@@ -497,12 +531,13 @@ function ranked(){
 }
 function teamById(id){for(var i=0;i<S.teams.length;i++)if(S.teams[i].id===id)return S.teams[i];return null;}
 
-function remember(){try{localStorage.setItem("oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin,tee:S.tee,gpsOn:S.gpsOn}));}catch(e){}}
-function recall(){try{var m=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);if(YARDS[m.tee])S.tee=m.tee;S.gpsOn=!!m.gpsOn;}}catch(e){}}
+function remember(){if(DEMO)return;try{localStorage.setItem("oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin,tee:S.tee,gpsOn:S.gpsOn}));}catch(e){}}
+function recall(){if(DEMO)return;try{var m=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);if(YARDS[m.tee])S.tee=m.tee;S.gpsOn=!!m.gpsOn;}}catch(e){}}
 
 var toastT=null;
 function toast(msg){var t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
 function api(path,body,asHost){
+  if(DEMO)return demoApi(path,body||{});
   var h={"content-type":"application/json"};if(asHost)h["x-host-pin"]=S.pin||"";
   return fetch(path,{method:"POST",headers:h,body:JSON.stringify(body||{})}).then(function(r){
     return r.json().catch(function(){return {};}).then(function(j){
@@ -547,10 +582,11 @@ function nine(t,start,label,o){
 
 /* ---------- header ---------- */
 function renderHeader(){
-  var nm=(S.name&&S.name.trim())||"Turkey Bowl Invitational";
+  var nm=(S.name&&S.name.trim())||"Turkey Bowl Invitational 2027";
   $("tName").textContent=nm;document.title=nm;
   var dot=$("dot"),txt=$("liveText");
-  if(S.live){dot.className="dot on";txt.textContent="Live";}
+  if(DEMO){dot.className="dot";txt.textContent="Demo · made-up teams";}
+  else if(S.live){dot.className="dot on";txt.textContent="Live";}
   else if(S.loaded){dot.className="dot bad";txt.textContent="Reconnecting";}
   else {dot.className="dot";txt.textContent="Connecting to live scores";}
   document.body.classList.toggle("course-mode",S.tab==="course");
@@ -865,6 +901,7 @@ function renderPlayoff(){
   if(box.contains(document.activeElement)&&document.activeElement.tagName==="SELECT")return;
   box.textContent="";
   var po=S.playoff||{},A=teamById(po.a),B=teamById(po.b),me=myTeam();
+  if(DEMO)box.append(el("div",{class:"notice",text:"Demo with made-up teams and scores. Tap around: pick a team, declare a champion. Nothing here is saved or shown to anyone else."}));
   box.append(el("div",{class:"rules-head"},el("h2",{text:"Playoff"}),
     el("p",{class:"muted",text:"The final two teams play for the title. Every team gets one pick for who wins it all."})));
   if(S.host){
@@ -1034,10 +1071,13 @@ function listen(){
   es.onerror=function(){S.live=false;renderHeader();renderBoard();if(es.readyState===2)setTimeout(listen,5000);};
 }
 $("courseCard").append(nine(null,1,"Out"),el("div",{style:"height:8px"}),nine(null,10,"In"));
-recall();S.tab=S.me.teamId?"team":"join";renderAll();pull();listen();
-setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
+recall();S.tab=S.me.teamId?"team":"join";
+window.addEventListener("hashchange",function(){if((location.hash==="#playoff-demo")!==DEMO)location.reload();});
+if(DEMO){S.demo=demoState();S.me={phone:"2035550100",teamId:"d3"};S.host=true;S.pin="demo";S.tab="playoff";S.loaded=true;apply(S.demo);}
+else{renderAll();pull();listen();}
+setInterval(function(){if(!DEMO&&!S.live&&!document.hidden)pull();},15000);
 var rsz=null;window.addEventListener("resize",function(){clearTimeout(rsz);rsz=setTimeout(function(){if(S.tab==="course")renderCourse();},150);});
-document.addEventListener("visibilitychange",function(){if(!document.hidden)pull();});
+document.addEventListener("visibilitychange",function(){if(!DEMO&&!document.hidden)pull();});
 if(S.pin){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();},function(e){if(e.status===401){S.pin=null;remember();}});}
 })();
 </script>
