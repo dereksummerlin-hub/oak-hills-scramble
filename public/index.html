@@ -162,6 +162,7 @@ body.course-mode #view-course{gap:10px}
 .cbar select{height:44px;font-size:15px;padding:0 6px}
 .hmap .fw{fill:var(--green);opacity:.38}
 .hmap .gr{fill:var(--green)}
+.hmap .gr.other{opacity:.4}
 .hmap .bk{fill:#eadfb8;stroke:#b9a871;stroke-width:.6}
 .hmap .wt{fill:#7fb2dc}
 .hmap .tb{fill:var(--ink)}
@@ -571,7 +572,12 @@ function holeMap(h,W,H){
   var g=sv("svg",{class:"hmap",viewBox:"0 0 "+W+" "+H,width:W,height:H,role:"img","aria-label":"Map of hole "+h+", tee at the bottom and green at the top"});
   function polys(list,cls){list.forEach(function(poly){if(poly.some(inView))g.append(sv("polygon",{class:cls,points:str(poly)}));});}
   function label(p,dx,dy,txt){var q=px(p),n=sv("text",{x:(q[0]+dx).toFixed(1),y:(q[1]+dy).toFixed(1)});n.textContent=txt;g.append(n);}
-  polys(MAP.w,"wt");polys(MAP.f,"fw");polys(MAP.b,"bk");polys(MAP.g,"gr");
+  polys(MAP.w,"wt");polys(MAP.f,"fw");polys(MAP.b,"bk");
+  MAP.g.forEach(function(poly){ // this hole's green stands out; neighbours are muted
+    if(!poly.some(inView))return;
+    var own=poly.some(function(p){return Math.hypot(p[0]-b[0],p[1]-b[1])<16;});
+    g.append(sv("polygon",{class:own?"gr":"gr other",points:str(poly)}));
+  });
   g.append(sv("polyline",{class:"ln",points:str(line)}));
   MAP.t.forEach(function(t){if(inView(t)&&lineDist(t,line)<22){var q=px(t);g.append(sv("rect",{class:"tb",x:(q[0]-3).toFixed(1),y:(q[1]-3).toFixed(1),width:6,height:6,rx:1}));}});
   // markers 100, 150 and 200 yards from the middle of the green, measured back along the hole
