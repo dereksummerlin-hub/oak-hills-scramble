@@ -163,6 +163,16 @@ function holeOf(t) {
   for (let h = 1; h <= 18; h++) if (!t.scores[h - 1] && t.scores[(h + 16) % 18]) return h;
   return 0; // finished
 }
+// Change a team's name (when one is given): it must be non-empty and not already taken. Its comments follow the new name.
+function rename(t, raw) {
+  if (raw == null) return;
+  const name = cleanName(raw);
+  if (!name) throw new Oops(400, 'A team needs a name.');
+  if (name === t.name) return;
+  if (nameTaken(name, t.id)) throw new Oops(409, 'Another team already has that name.');
+  t.name = name;
+  for (const c of state.comments) if (c.from === t.id) c.by = name;
+}
 function cleanFee(f) {
   const amount = Math.round(Number(f.amount) * 100) / 100;
   const venmo = String(f.venmo == null ? '' : f.venmo).trim().replace(/^@/, '');
@@ -266,6 +276,7 @@ const actions = {
       if (raw && !cleanVenmo(raw)) throw new Oops(400, 'That Venmo username does not look right. Use the name after the @.');
       t.venmo = cleanVenmo(raw);
     }
+    rename(t, b.name);
     t.players = cleanPlayers(b.players); changed(); return { ok: true };
   },
   // A chirp: after a birdie or better, a team calls out another team and can send Fireball money by Venmo.
@@ -318,6 +329,7 @@ const actions = {
   '/api/host/players'(b, req) {
     requireHost(req);
     const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
+    rename(t, b.name);
     t.players = cleanPlayers(b.players); changed(); return { ok: true };
   },
   '/api/host/paid'(b, req) {

@@ -602,13 +602,16 @@ function renderJoin(){
     jb.append(el("h2",{text:"You're in"}),
       el("div",{class:"teamline"},el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
         el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+(t.members===1?"1 phone":t.members+" phones")+" on this team"}))),
+      el("div",{class:"field"},el("label",{for:"tname",text:"Team name"}),el("input",{id:"tname",type:"text",maxlength:"30",autocomplete:"off",value:String(t.name||"")})),
       el("label",{for:"pl0",text:"Your four players"}),slots,
       el("button",{type:"button",class:"btn ghost",onclick:function(){
         var names=[0,1,2,3].map(function(i){return $("pl"+i).value.trim();});
         var btn=this;btn.disabled=true;btn.textContent="Saving";
-        api("/api/team/players",{phone:S.me.phone,players:names}).then(function(){
+        var nm=$("tname").value.trim();
+        api("/api/team/players",{phone:S.me.phone,players:names,name:nm}).then(function(){
+          if(nm)t.name=nm;
           t.players=names.filter(Boolean); // show the saved names straight away
-          document.activeElement&&document.activeElement.blur();toast("Team saved: "+(t.players.length?t.players.join(", "):"no players listed"));renderAll();
+          document.activeElement&&document.activeElement.blur();toast("Saved: "+String(t.name)+(t.players.length?" \u00b7 "+t.players.join(", "):""));renderAll();
         },function(e){btn.disabled=false;btn.textContent="Save team";failed(e);});
       }},"Save team"),
       el("p",{class:"muted",text:"Teammates can join too: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
