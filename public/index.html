@@ -1258,12 +1258,11 @@ function listen(){
   es.onmessage=function(m){S.live=true;try{apply(JSON.parse(m.data));}catch(e){}};
   es.onerror=function(){S.live=false;renderHeader();renderBoard();if(es.readyState===2)setTimeout(listen,5000);};
 }
-recall();S.tab=S.me.teamId?"team":"board"; // visitors land on the leaderboard; nothing needs a sign-in to view
+recall();S.tab="board"; // every link opens on the leaderboard
 window.addEventListener("hashchange",function(){var d=location.hash==="#demo"||location.hash==="#playoff-demo";if(d!==DEMO)location.reload();});
 if(DEMO){
   // in the demo you start on Turkey Boys; host controls need the host sign-in, same as the real board
   if(!S.me.phone)S.me={phone:"2035550103",teamId:"demo3"};
-  S.tab=location.hash==="#playoff-demo"?"playoff":"board";
 }
 renderAll();pull();listen();
 setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
