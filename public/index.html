@@ -443,7 +443,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
       <p class="muted">You can post or fix any team's scores from the Score tab. Cell numbers are only shown here.</p>
       <div id="hostTeams"></div>
       <button class="btn ghost" type="button" id="resetBtn">Clear all scores</button>
-      <button class="btn ghost" type="button" id="chirpClear">Delete all chirps and selfies</button>
+      <button class="btn ghost" type="button" id="chirpClear">Delete all chirps</button>
     </div>
     <button class="linkbtn" type="button" id="hostOut">Sign out of host</button>
     </div>
@@ -495,7 +495,6 @@ function demoApi(path,body){
   if(path==="/api/pick"){d.teams.forEach(function(t){if(t.id===S.me.teamId)t.pick=body.teamId;});}
   else if(path==="/api/host/winner"){po.winner=body.teamId||null;}
   else if(path==="/api/chirp"){
-    if(body.kind==="selfie")return Promise.reject(new Error("Selfies aren't uploaded in the demo, but this is where yours would send."));
     d.chirps.push({id:"demo"+d.rev,from:S.me.teamId,to:body.to,hole:body.hole,strokes:PAR[body.hole-1]-1,kind:"fireball",amount:body.amount||0,photo:false,at:Date.now()});
   }
   else if(path==="/api/host/check"||path==="/api/me"){return Promise.resolve({ok:true,teams:[],teamId:S.me.teamId});}
@@ -676,7 +675,7 @@ function renderJoin(){
       el("label",{for:"pl0",text:"Your four players"}),slots,
       el("div",{class:"field"},el("label",{for:"tvenmo",text:"Team Venmo (optional)"}),
         el("input",{id:"tvenmo",type:"text",autocomplete:"off",autocapitalize:"off",placeholder:"@username",value:t.venmo?"@"+t.venmo:""}),
-        el("span",{class:"muted",text:"Lets other teams send you Fireball money when they chirp you. Other teams can see it."})),
+        el("span",{class:"muted",text:"Lets other teams Venmo you Fireball money when they chirp you. Other teams can see it."})),
       el("button",{type:"button",class:"btn ghost",onclick:function(){
         var names=[0,1,2,3].map(function(i){return $("pl"+i).value.trim();});
         var vm=$("tvenmo").value.trim(),btn=this;btn.disabled=true;btn.textContent="Saving";
@@ -919,7 +918,7 @@ function renderTeams(){
   });
 }
 
-/* ---------- chirps: after a birdie, taunt another team with a selfie or send Fireball money ---------- */
+/* ---------- chirps: after a birdie, call out another team and send Fireball money ---------- */
 var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem("oakhills-chirps")||"{}")||{};}catch(e){}
 function feat(strokes,par){var d=strokes-par;return strokes===1?"a hole in one":d<=-3?"an albatross":d===-2?"an eagle":"a birdie";}
@@ -929,18 +928,6 @@ function unchirped(t){
   var out=[],h,v;
   for(h=1;h<=18;h++){v=score(t,h);if(v&&v<PAR[h-1]&&!S.chirps.some(function(c){return c.from===t.id&&c.hole===h;}))out.push(h);}
   return out;
-}
-function shrink(file){
-  return new Promise(function(res,rej){
-    var url=URL.createObjectURL(file),im=new Image();
-    im.onload=function(){
-      var k=Math.min(1,900/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
-      c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
-      c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.72));
-    };
-    im.onerror=function(){URL.revokeObjectURL(url);rej(new Error("That photo couldn't be opened. Try taking it again."));};
-    im.src=url;
-  });
 }
 function startChirp(t,h){
   var v=score(t,h);if(!v||v>=PAR[h-1])return;
@@ -954,45 +941,29 @@ function startChirp(t,h){
   });
 }
 function chirpStep2(t,h,x){
-  var note="Fireball shots from "+String(t.name||"a team")+". Birdie on "+h+".";
-  function venmo(amount){return "https://venmo.com/"+encodeURIComponent(x.venmo)+"?txn=pay"+(amount?"&amount="+amount:"")+"&note="+encodeURIComponent(note);}
+  var note="Fireballs for your face, from "+String(t.name||"a team")+". Birdie on "+h+".";
+  function send(){
+    api("/api/chirp",{phone:S.me.phone,to:x.id,hole:h}).then(function(){closeSheet();toast(x.venmo?"Chirp sent. Finish the payment in Venmo.":"Chirp sent to "+String(x.name||"them"));},function(er){toast(er.message);});
+  }
   openSheet(function(c){
-    var err=el("p",{class:"err",hidden:true}),prev=el("div"),photo=null;
-    var file=el("input",{type:"file",accept:"image/*",capture:"user",id:"selfie",style:"display:none",onchange:function(e){
-      var f=e.target.files&&e.target.files[0];if(!f)return;err.hidden=true;
-      shrink(f).then(function(data){
-        photo=data;prev.textContent="";
-        prev.append(el("img",{src:data,alt:"Your selfie"}),
-          el("button",{type:"button",class:"btn",style:"margin-top:8px",onclick:function(ev){
-            ev.target.disabled=true;
-            api("/api/chirp",{phone:S.me.phone,to:x.id,hole:h,kind:"selfie",photo:photo}).then(function(){closeSheet();toast("Selfie sent to "+String(x.name||"them"));},
-              function(er){ev.target.disabled=false;err.hidden=false;err.textContent=er.message;});
-          }},"Send selfie to "+String(x.name||"them")));
-      },function(er){err.hidden=false;err.textContent=er.message;});
-    }});
-    c.append(el("h2",{text:"Chirp "+String(x.name||"Team")}),file,
-      el("button",{type:"button",class:"btn",onclick:function(){file.click();}},"Take a selfie to taunt them"),prev,err,
-      el("p",{class:"or",text:"or"}),el("label",{text:"Send Venmo for Fireball shots"}));
-    if(x.venmo){
-      var row=el("div",{class:"amts"});
-      [[10,"$10"],[20,"$20"],[0,"Other"]].forEach(function(a){
-        row.append(el("a",{class:"btn ghost",href:venmo(a[0]),target:"_blank",rel:"noopener",onclick:function(){
-          api("/api/chirp",{phone:S.me.phone,to:x.id,hole:h,kind:"fireball",amount:a[0]}).then(function(){closeSheet();toast("Chirp sent. Finish the payment in Venmo.");},function(er){toast(er.message);});
-        }},a[1]));
-      });
-      c.append(row,el("p",{class:"muted",text:"Opens Venmo to pay @"+x.venmo+". You confirm the payment there; the app never moves money."}));
-    } else c.append(el("p",{class:"muted",text:String(x.name||"That team")+" hasn't added a Venmo username, so it's selfie only for them."}));
+    c.append(el("h2",{text:"Chirp "+String(x.name||"Team")}));
+    if(x.venmo)c.append(
+      el("a",{class:"btn",style:"height:64px;font-size:24px",href:"https://venmo.com/"+encodeURIComponent(x.venmo)+"?txn=pay&note="+encodeURIComponent(note),target:"_blank",rel:"noopener",onclick:send},"Fireballs for your face"),
+      el("p",{class:"muted",text:"Tells "+String(x.name||"them")+" they've been chirped and opens Venmo to pay @"+x.venmo+" for the shots. You set the amount and confirm there; the app never moves money."}));
+    else c.append(
+      el("button",{type:"button",class:"btn",style:"height:64px;font-size:24px",onclick:send},"Fireballs for your face"),
+      el("p",{class:"muted",text:"Tells "+String(x.name||"them")+" they've been chirped. They haven't added a Venmo username, so settle the shots at the bar."}));
     c.append(el("button",{type:"button",class:"linkbtn",onclick:function(){startChirp(t,h);}},"Pick a different team"),
       el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Not this time"));
   });
 }
 function showChirp(c){
-  var from=teamById(c.from),nm=from?String(from.name||"A team"):"A team";
+  var from=teamById(c.from),to=teamById(c.to),nm=from?String(from.name||"A team"):"A team",got=c.to===S.me.teamId;
   openSheet(function(card){
-    card.append(el("h2",{text:c.to===S.me.teamId?"You got chirped":"Chirp"}),
-      el("p",{text:nm+" made "+feat(c.strokes||PAR[c.hole-1]-1,PAR[c.hole-1])+" on hole "+c.hole+(c.to===S.me.teamId?" and thought of you.":".")}));
-    if(c.photo)card.append(el("img",{src:"/chirp/"+c.id+".jpg",alt:"Selfie from "+nm}));
-    if(c.kind==="fireball")card.append(el("p",{class:"callout",text:"They're sending "+(c.amount?"$"+c.amount+" ":"")+"by Venmo for Fireball shots. Check your Venmo."}));
+    card.append(el("h2",{text:"Fireballs for your face"}),
+      el("p",{text:got?nm+" made "+feat(c.strokes||PAR[c.hole-1]-1,PAR[c.hole-1])+" on hole "+c.hole+" and chirped you."
+        :nm+" chirped "+(to?String(to.name||"a team"):"a team")+" after "+feat(c.strokes||PAR[c.hole-1]-1,PAR[c.hole-1])+" on hole "+c.hole+"."}));
+    if(got)card.append(el("p",{class:"callout",text:"Check your Venmo for shot money. If nothing's there, collect at the bar."}));
     card.append(el("button",{type:"button",class:"btn",onclick:closeSheet},"Got it"));
   });
 }
@@ -1015,8 +986,7 @@ function chirpPanel(t){
   mine.forEach(function(c){
     var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";
     box.append(el("button",{type:"button",class:"chirprow",onclick:function(){showChirp(c);}},
-      c.photo?el("img",{src:"/chirp/"+c.id+".jpg",alt:""}):null,
-      el("span",null,(c.to===t.id?nm+" chirped you":"You chirped "+nm)+" · hole "+c.hole+(c.kind==="fireball"?" · Fireball":""))));
+      el("span",null,(c.to===t.id?nm+" chirped you":"You chirped "+nm)+" · hole "+c.hole)));
   });
   return box;
 }
@@ -1137,7 +1107,7 @@ function renderHost(){
   });
   var rb=$("resetBtn");rb.textContent=S.armed==="__all"?"Tap again to clear every score":"Clear all scores";
   rb.className="btn "+(S.armed==="__all"?"danger":"ghost");rb.disabled=!S.teams.length||S.busy;
-  var cb=$("chirpClear");cb.textContent=S.armed==="__chirps"?"Tap again to delete every chirp":"Delete all chirps and selfies ("+S.chirps.length+")";
+  var cb=$("chirpClear");cb.textContent=S.armed==="__chirps"?"Tap again to delete every chirp":"Delete all chirps ("+S.chirps.length+")";
   cb.className="btn "+(S.armed==="__chirps"?"danger":"ghost");cb.disabled=!S.chirps.length;
 }
 $("pinForm").addEventListener("submit",function(e){
