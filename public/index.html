@@ -546,7 +546,8 @@ function recall(){if(DEMO)return;try{var m=JSON.parse(localStorage.getItem("oakh
 
 var toastT=null;
 function toast(msg){var t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
-function api(path,body,asHost){
+var RETRY={"/api/team/players":1,"/api/score":1,"/api/host/score":1,"/api/pick":1,"/api/me":1};
+function api(path,body,asHost,again){
   if(DEMO)return demoApi(path,body||{});
   var h={"content-type":"application/json"};if(asHost)h["x-host-pin"]=S.pin||"";
   return fetch(path,{method:"POST",headers:h,body:JSON.stringify(body||{})}).then(function(r){
@@ -554,7 +555,11 @@ function api(path,body,asHost){
       if(!r.ok){var e=new Error(j.error||"Something went wrong. Try again.");e.status=r.status;throw e;}
       return j;
     });
-  },function(){throw new Error("No signal. Check your connection and try again.");});
+  },function(){
+    // a dropped connection (weak signal, or the server restarting for an update): try once more for saves that are safe to repeat
+    if(RETRY[path]&&!again)return new Promise(function(res){setTimeout(res,1800);}).then(function(){return api(path,body,asHost,true);});
+    throw new Error("No signal. Check your connection and try again.");
+  });
 }
 function failed(e){
   if(e&&e.status===401&&S.host){S.host=false;S.pin=null;remember();renderAll();}
@@ -674,7 +679,11 @@ function renderJoin(){
         el("span",{class:"muted",text:"Lets other teams send you Fireball money when they chirp you. Other teams can see it."})),
       el("button",{type:"button",class:"btn ghost",onclick:function(){
         var names=[0,1,2,3].map(function(i){return $("pl"+i).value.trim();});
-        api("/api/team/players",{phone:S.me.phone,players:names,venmo:$("tvenmo").value.trim()}).then(function(){document.activeElement&&document.activeElement.blur();toast("Team saved");renderAll();},failed);
+        var vm=$("tvenmo").value.trim(),btn=this;btn.disabled=true;btn.textContent="Saving";
+        api("/api/team/players",{phone:S.me.phone,players:names,venmo:vm}).then(function(){
+          t.players=names.filter(Boolean);t.venmo=vm.replace(/^@/,""); // show the saved names straight away
+          document.activeElement&&document.activeElement.blur();toast("Team saved: "+(t.players.length?t.players.join(", "):"no players listed"));renderAll();
+        },function(e){btn.disabled=false;btn.textContent="Save team";failed(e);});
       }},"Save team"),
       el("p",{class:"muted",text:"Teammates can join too: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
       el("button",{type:"button",class:"btn",onclick:function(){S.tab="team";renderAll();window.scrollTo(0,0);}},"Open my scorecard"),
