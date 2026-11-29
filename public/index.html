@@ -466,8 +466,8 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
         <g fill="#f3b9a4" stroke="#1a2033" stroke-width="3.5"><circle cx="144" cy="250" r="7"/><circle cx="157" cy="250" r="7"/><path d="M146 244 q4.5 -3 9 0 l0 16 q-4.5 6 -9 0 Z"/></g>
       </g>
     </svg>
-    <p class="tk-sub">Three birdies in a row. Gobble gobble.</p>
-    <button type="button" class="btn" id="turkeyClose">Gobble on</button>
+    <p class="tk-sub">Three birdies in a row!</p>
+    <button type="button" class="btn" id="turkeyClose">Chirp your Opponent</button>
   </div>
 </div>
 <div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog" aria-modal="true" aria-label="Chirp"></div></div>
@@ -736,7 +736,7 @@ function renderScore(t){
 function saveHole(t,h,v){
   if(S.busy)return;
   unlockAudio();
-  var wasBirdie=isBirdie(t,h);
+  var hadTurkeys=turkeyCount(t);
   S.busy=true;renderTeam();
   var req=S.host?api("/api/host/score",{teamId:t.id,hole:h,strokes:v},true):api("/api/score",{phone:S.me.phone,hole:h,strokes:v});
   req.then(function(){
@@ -745,9 +745,7 @@ function saveHole(t,h,v){
     var merged={id:cur.id,name:cur.name,scores:sc};
     cur.scores=sc;
     if(v){var nx=nextOpen(merged,h);pickHole(merged,nx||h);toast("Hole "+h+" posted: "+v+" ("+nameOf(v,PAR[h-1])+")");
-      var turkey=v<PAR[h-1]&&!wasBirdie&&t.id===S.me.teamId&&inTurkey(merged,h);
-      if(turkey)showTurkey();
-      if((!S.host||DEMO)&&t.id===S.me.teamId&&v<PAR[h-1]&&chirpsLeft(merged)>0)setTimeout(function(){var me=teamById(t.id);if(me)startChirp(me);},turkey?2500:400);}
+      if(t.id===S.me.teamId&&turkeyCount(merged)>hadTurkeys)showTurkey();}
     else {pickHole(merged,h);toast("Hole "+h+" cleared");}
     renderAll();
   },function(e){
@@ -822,24 +820,28 @@ function gobble(){
   }catch(e){}
 }
 function isBirdie(t,h){var v=score(t,h);return !!v&&v<PAR[h-1];}
-// does hole h sit in a run of three straight birdies or better? (18 runs on into 1, for shotgun starts)
-function inTurkey(t,h){
-  function w(n){return ((n-1+18)%18)+1;}
-  for(var s=h-2;s<=h;s++)if(isBirdie(t,w(s))&&isBirdie(t,w(s+1))&&isBirdie(t,w(s+2)))return true;
-  return false;
+// runs of three straight birdies or better; 18 runs on into 1 for shotgun starts; six in a row is two turkeys
+function turkeyCount(t){
+  var b=[],h,all=true;for(h=1;h<=18;h++){b.push(isBirdie(t,h));if(!b[h-1])all=false;}
+  if(all)return 6;
+  var start=b.indexOf(false),n=0,run=0;
+  for(var k=1;k<=18;k++){if(b[(start+k)%18])run++;else{n+=Math.floor(run/3);run=0;}}
+  return n;
 }
+// does hole h sit in a run of three straight birdies or better? (18 runs on into 1, for shotgun starts)
 function showTurkey(){$("turkey").hidden=false;gobble();try{navigator.vibrate&&navigator.vibrate([80,60,80,60,300]);}catch(e){}}
-$("turkeyClose").addEventListener("click",function(){$("turkey").hidden=true;});
+$("turkeyClose").addEventListener("click",function(){
+  $("turkey").hidden=true;
+  var me=S.me.teamId&&teamById(S.me.teamId);if(me&&chirpsLeft(me)>0)startChirp(me);
+});
 
-/* ---------- chirps: each team gets one, earned with its first birdie, to use whenever ---------- */
+/* ---------- chirps: every turkey (three birdies in a row) earns one, to use whenever ---------- */
 var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps")||"{}")||{};}catch(e){}
 function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
 function closeSheet(){S.thread=null;$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
-function birdieCount(t){var n=0,h,v;for(h=1;h<=18;h++){v=score(t,h);if(v&&v<PAR[h-1])n++;}return n;}
 function chirpsUsed(t){return S.chirps.filter(function(c){return c.from===t.id;}).length;}
-var CHIRPS=1; // per team, all day
-function chirpsLeft(t){return Math.max(0,Math.min(CHIRPS,birdieCount(t))-chirpsUsed(t));}
+function chirpsLeft(t){return Math.max(0,turkeyCount(t)-chirpsUsed(t));}
 function cartName(){return (S.cart&&S.cart.name)||"the cart";}
 function isCartMe(){return !!(S.me.phone&&S.cart&&S.cart.phone&&S.me.phone===S.cart.phone);}
 function holeText(n){return n?"hole "+n:"the clubhouse (round finished)";}
@@ -850,7 +852,7 @@ function startChirp(t){
   openSheet(function(c){
     var list=el("div",{class:"pickteam"});
     others.forEach(function(x){list.append(el("button",{type:"button",class:"btn ghost",onclick:function(){chirpStep2(t,x);}},String(x.name||"Team")));});
-    c.append(el("p",{class:"muted",text:"Your chirp is ready. Each team gets one all day, so pick your moment."}),
+    c.append(el("p",{class:"muted",text:"A turkey earns a chirp. Pick your moment."}),
       el("h2",{text:"Who do you wanna chirp?"}),list,
       el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Save it for later"));
   });
@@ -863,7 +865,7 @@ function chirpStep2(t,x){
         ev.target.disabled=true;
         api("/api/chirp",{phone:S.me.phone,to:x.id}).then(function(r){chirpSent(t,x,r.hole);},function(er){ev.target.disabled=false;err.hidden=false;err.textContent=er.message;});
       }},"Fireballs for your face"),err,
-      el("p",{class:"muted",text:"Sends the order to "+cartName()+", who delivers Fireballs to "+String(x.name||"them")+" on the course. This is your team's one chirp for the day."}),
+      el("p",{class:"muted",text:"Sends the order to "+cartName()+", who delivers Fireballs to "+String(x.name||"them")+" on the course. This uses the chirp your turkey earned."}),
       el("button",{type:"button",class:"linkbtn",onclick:function(){startChirp(t);}},"Pick a different team"),
       el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Save it for later"));
   });
@@ -909,7 +911,7 @@ function chirpPanel(t){
   var box=el("div",{class:"card2"}),left=chirpsLeft(t),used=chirpsUsed(t);
   var mine=S.chirps.filter(function(c){return c.to===t.id||c.from===t.id;}).slice(-4).reverse();
   box.append(el("h3",{text:"Chirp"}),
-    el("p",{class:"muted",text:used>=CHIRPS?"Your team has used its chirp.":left?"Your chirp is ready. Use it whenever you like.":"Your first birdie earns your team its one chirp."}));
+    el("p",{class:"muted",text:left?(left===1?"Your chirp is ready.":left+" chirps ready.")+" Use "+(left===1?"it":"them")+" whenever you like.":"Three birdies in a row earns your team a chirp."}));
   if(left&&(!S.host||DEMO))box.append(el("button",{type:"button",class:"btn",onclick:function(){startChirp(t);}},"Use your chirp"));
   mine.forEach(function(c){
     var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";

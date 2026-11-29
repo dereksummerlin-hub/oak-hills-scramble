@@ -150,14 +150,21 @@ function cleanVenmo(v) { const u = String(v == null ? '' : v).trim().replace(/^@
 function dropChirps(keep) {
   state.chirps = state.chirps.filter(keep);
 }
-const MAX_TEAM_CHIRPS = 1; // one chirp per team all day, earned with its first birdie
 // The cart or beer person: gets the Fireball orders, and players pay her by Venmo.
 function cleanCart(c) {
   const price = Math.round(Number(c.price) * 100) / 100;
   return { name: cleanName(c.name), phone: cleanPhone(c.phone) || '', venmo: cleanVenmo(c.venmo), price: price > 0 && price <= 1000 ? price : 0 };
 }
 function isCart(phone) { return !!phone && !!state.cart.phone && phone === state.cart.phone; }
-function birdies(t) { let n = 0; for (let i = 0; i < 18; i++) if (t.scores[i] && t.scores[i] < PAR[i]) n++; return n; }
+// Turkeys: runs of three birdies (or better) in a row, like three strikes in bowling. 18 runs on into 1 for shotgun starts.
+// Each turkey earns the team one chirp; six in a row is two turkeys.
+function turkeys(t) {
+  const b = t.scores.map((v, i) => !!v && v < PAR[i]);
+  if (b.every(Boolean)) return 6;
+  const start = b.indexOf(false); let n = 0, run = 0;
+  for (let k = 1; k <= 18; k++) { if (b[(start + k) % 18]) run++; else { n += Math.floor(run / 3); run = 0; } }
+  return n;
+}
 // The hole a team is on: the first open hole that follows a posted one (works for shotgun starts too).
 function holeOf(t) {
   if (!t.scores.some(v => v)) return 1;
@@ -307,9 +314,8 @@ const actions = {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first.');
     const to = teamById(String(b.to || '')); if (!to || to.id === t.id) throw new Oops(400, 'Pick another team to chirp.');
-    const earned = Math.min(MAX_TEAM_CHIRPS, birdies(t)), used = state.chirps.filter(c => c.from === t.id).length;
-    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has already used its one chirp.');
-    if (used >= earned) throw new Oops(409, 'Your chirp is earned with your first birdie.');
+    const earned = turkeys(t), used = state.chirps.filter(c => c.from === t.id).length;
+    if (used >= earned) throw new Oops(409, earned ? 'You have used every chirp you earned. Three more birdies in a row earns another.' : 'A chirp is earned with three birdies in a row.');
     const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole: holeOf(to), at: Date.now(), done: false };
     state.chirps.push(c);
     if (state.chirps.length > MAX_CHIRPS) { const old = new Set(state.chirps.slice(0, state.chirps.length - MAX_CHIRPS).map(x => x.id)); dropChirps(x => !old.has(x.id)); }
