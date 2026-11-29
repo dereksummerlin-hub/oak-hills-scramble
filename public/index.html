@@ -921,9 +921,18 @@ $("turkeyClose").addEventListener("click",function(){
 var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps")||"{}")||{};}catch(e){}
 function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
-function closeSheet(){S.thread=null;$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
+function closeSheet(){
+  // a comment that was typed but not sent is posted on the way out, so closing the pop-up never loses it
+  var inp=$("cmText"),th=S.thread,txt=inp?inp.value.trim():"";
+  if(th&&txt)api("/api/comment",{phone:S.me.phone,teamId:th.team,hole:th.hole,text:txt},!S.me.teamId&&S.host).then(function(){toast("Comment posted");},failed);
+  S.thread=null;$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);
+}
 // tapping the dimmed area outside a pop-up closes it, the same as its Close link
-$("sheet").addEventListener("click",function(e){if(e.target===this)closeSheet();});
+// Tap outside the pop-up to close it. The tap has to start outside too: on an iPhone the keyboard sliding away can
+// shift the page under your finger, and a tap aimed at Send must never count as a tap outside.
+var sheetDown=null;
+$("sheet").addEventListener("pointerdown",function(e){sheetDown=e.target;});
+$("sheet").addEventListener("click",function(e){var began=sheetDown;sheetDown=null;if(e.target===this&&(began===this||began===null))closeSheet();});
 function chirpsUsed(t){return S.chirps.filter(function(c){return c.from===t.id;}).length;}
 var MAX_CHIRPS=2; // per team, all day
 function chirpsLeft(t){return Math.max(0,Math.min(MAX_CHIRPS,turkeyCount(t))-chirpsUsed(t));}
@@ -1017,14 +1026,15 @@ function openThread(teamId,hole){
     if(can){
       var err=el("p",{class:"err",hidden:true});
       function send(){
-        var inp=$("cmText"),txt=inp.value.trim();if(!txt)return;
-        $("cmSend").disabled=true;
-        api("/api/comment",{phone:S.me.phone,teamId:teamId,hole:hole,text:txt},!S.me.teamId&&S.host).then(function(){inp.value="";$("cmSend").disabled=false;err.hidden=true;},
-          function(e){$("cmSend").disabled=false;err.hidden=false;err.textContent=e.message;});
+        var inp=$("cmText"),btn=$("cmSend"),txt=inp.value.trim();if(!txt||btn.disabled)return;
+        btn.disabled=true;inp.value=""; // cleared straight away, so closing the pop-up mid-send cannot post it twice
+        api("/api/comment",{phone:S.me.phone,teamId:teamId,hole:hole,text:txt},!S.me.teamId&&S.host).then(function(){btn.disabled=false;err.hidden=true;},
+          function(e){btn.disabled=false;if(!inp.value)inp.value=txt;err.hidden=false;err.textContent=e.message;if(!document.body.contains(btn))failed(e);});
       }
       c.append(el("div",{class:"cmrow"},
-        el("input",{id:"cmText",type:"text",maxlength:"200",autocomplete:"off","aria-label":"Your comment",placeholder:"Say something",onkeydown:function(e){if(e.key==="Enter"){e.preventDefault();send();}}}),
-        el("button",{type:"button",class:"btn",id:"cmSend",onclick:send},"Send")),err);
+        el("input",{id:"cmText",type:"text",maxlength:"200",autocomplete:"off",enterkeyhint:"send","aria-label":"Your comment",placeholder:"Say something",onkeydown:function(e){if(e.key==="Enter"){e.preventDefault();send();}}}),
+        // touchend sends the moment the finger lifts off Send, before the keyboard closing can move the button away
+        el("button",{type:"button",class:"btn",id:"cmSend",onclick:send,ontouchend:function(e){e.preventDefault();send();}},"Send")),err);
     } else c.append(el("p",{class:"muted",text:"Join a team to leave a comment."}),
       el("button",{type:"button",class:"btn ghost",onclick:function(){closeSheet();S.tab="join";renderAll();}},"Join"));
     c.append(el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Close"));
