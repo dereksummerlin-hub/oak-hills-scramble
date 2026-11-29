@@ -213,6 +213,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
 .tk-big{font-family:var(--display);font-size:84px;font-weight:700;line-height:.9;color:#f2c24a;text-transform:uppercase;letter-spacing:.02em;animation:tkpop .5s cubic-bezier(.2,1.6,.4,1) both}
 .tk-sub{color:#f4f8f2;font-size:18px;font-weight:600}
 #turkeyClose{background:#f2c24a;color:#15241b}
+#turkeyLater{align-self:center;min-height:44px;padding:8px 18px;border:2px solid #f4f8f2;border-radius:999px;background:none;color:#f4f8f2;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
 .tk-bird{width:min(70vw,300px);height:auto;align-self:center;overflow:visible}
 .tk-wob{transform-origin:150px 250px;animation:tkwob .32s ease-in-out infinite alternate}
 .tk-wat{transform-origin:194px 62px;animation:tkwat .16s ease-in-out infinite alternate}
@@ -498,6 +499,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
     </svg>
     <p class="tk-sub">Three birdies in a row!</p>
     <button type="button" class="btn" id="turkeyClose">Chirp your Opponent</button>
+    <button type="button" id="turkeyLater">Save for later</button>
   </div>
 </div>
 <div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog" aria-modal="true" aria-label="Chirp"></div></div>
@@ -909,13 +911,15 @@ function turkeyCount(t){
 // does hole h sit in a run of three straight birdies or better? (18 runs on into 1, for shotgun starts)
 function showTurkey(){
   var me=S.me.teamId&&teamById(S.me.teamId),can=!!(me&&chirpsLeft(me)>0);
-  $("turkeyClose").textContent=can?"Chirp your Opponent":"Keep it rolling";
+  $("turkeyClose").textContent=can?"Chirp your Opponent":"Keep it rolling";$("turkeyLater").hidden=!can;
   document.querySelector(".tk-sub").textContent="Three birdies in a row!"+(can?"":" Your team has already used both chirps.");
   $("turkey").hidden=false;gobble();try{navigator.vibrate&&navigator.vibrate([80,60,80,60,300]);}catch(e){}}
 $("turkeyClose").addEventListener("click",function(){
   $("turkey").hidden=true;
   var me=S.me.teamId&&teamById(S.me.teamId);if(me&&chirpsLeft(me)>0)startChirp(me);
 });
+// keep the chirp in your pocket: it waits on the My team tab
+$("turkeyLater").addEventListener("click",function(){$("turkey").hidden=true;toast("Chirp saved. Use it any time from My team.",5000);});
 
 /* ---------- chirps: every turkey (three birdies in a row) earns one, to use whenever ---------- */
 var chirpQ=[],chirpSeen={};
