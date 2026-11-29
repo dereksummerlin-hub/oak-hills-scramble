@@ -386,7 +386,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
     </div>
     <div class="card">
       <h2>Entry fee</h2>
-      <p class="muted">Shown on the Teams tab with a Venmo button. Venmo can't tell the app who has paid, so you mark teams paid below.</p>
+      <p class="muted">Shown on the Teams tab with a Venmo button. Venmo can't tell the app who has paid, so you mark teams paid below. Only you see who has paid.</p>
       <form id="feeForm" novalidate style="display:flex;flex-direction:column;gap:12px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           <div class="field"><label for="feeAmount">Amount ($)</label><input id="feeAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="100"></div>
@@ -772,20 +772,21 @@ function money(n){return "$"+(n%1?n.toFixed(2):String(n));}
 function venmoLink(amount,note){return "https://venmo.com/"+encodeURIComponent(S.fee.venmo)+"?txn=pay&amount="+amount+"&note="+encodeURIComponent(note);}
 function renderTeams(){
   var box=$("teamsBox");box.textContent="";
+  var paid={};if(S.host)S.hostTeams.forEach(function(x){paid[x.id]=x.paid===true;}); // only the host is sent who has paid
   var fee=S.fee||{},has=fee.amount>0,teamFee=fee.per==="team"?fee.amount:fee.amount*4;
   if(has)box.append(el("div",{class:"notice",style:"background:var(--green-soft);color:var(--ink)"},
     "Entry fee: "+money(fee.amount)+" per "+fee.per+(fee.per==="player"?" ("+money(teamFee)+" a team)":"")+". "+
-    (fee.venmo?"Pay by Venmo to @"+fee.venmo+" from your team's card. The host marks your team paid once it arrives.":"The host will share how to pay.")));
+    (fee.venmo?"Pay by Venmo to @"+fee.venmo+" from your team's card.":"The host will share how to pay.")));
   if(!S.teams.length){box.append(el("div",{class:"card"},el("p",{class:"muted",text:S.loaded?"No teams have registered yet. Tap Join to add yours.":"Loading teams"})));return;}
   S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(t){
     var mine=t.id===S.me.teamId,pl=t.players||[],list=el("ol",{class:"roster"}),i;
     for(i=0;i<4;i++)list.append(el("li",{class:pl[i]?null:"open"},el("i",{text:i+1}),pl[i]||"Open spot"));
     var card=el("div",{class:"card tcard"},
       el("div",{class:"thead"},el("div",{class:"tn"},String(t.name||"Team"),mine?el("small",{text:"Your team"}):null),
-        has?el("span",{class:"pill "+(t.paid?"ok":"due"),text:t.paid?"Paid":"Fee due"}):el("span",{class:"pill",text:pl.length+" of 4"})),
+        has&&S.host?el("span",{class:"pill "+(paid[t.id]?"ok":"due"),text:paid[t.id]?"Paid":"Fee due"}):el("span",{class:"pill",text:pl.length+" of 4"})),
       list);
     if(mine){
-      if(has&&fee.venmo&&!t.paid){
+      if(has&&fee.venmo){
         var note="Turkey Bowl - "+String(t.name||"Team");
         if(fee.per==="player")card.append(el("a",{class:"btn",href:venmoLink(fee.amount,note),target:"_blank",rel:"noopener"},"Pay my share · "+money(fee.amount)));
         card.append(el("a",{class:"btn"+(fee.per==="player"?" ghost":""),href:venmoLink(teamFee,note),target:"_blank",rel:"noopener"},"Pay for the team · "+money(teamFee)));
@@ -1095,7 +1096,7 @@ $("joinBtn").addEventListener("click",function(){
 function refreshHost(){
   if(!S.host||S.hostRev===S.rev)return;
   var rev=S.rev;
-  api("/api/host/check",{},true).then(function(r){S.hostRev=rev;S.hostTeams=r.teams||[];renderHost();},function(e){if(e.status===401)failed(e);});
+  api("/api/host/check",{},true).then(function(r){S.hostRev=rev;S.hostTeams=r.teams||[];renderHost();renderTeams();},function(e){if(e.status===401)failed(e);});
 }
 function renderHost(){
   $("pinForm").hidden=S.host;$("hostPanel").hidden=!S.host;
@@ -1114,17 +1115,17 @@ function renderHost(){
   if(cf.indexOf(document.activeElement)<0){var ct=S.cart||{};cf[0].value=ct.name||"";cf[1].value=ct.phone?prettyPhone(ct.phone):"";cf[2].value=ct.venmo?"@"+ct.venmo:"";cf[3].value=ct.price?String(ct.price):"";}
   var box=$("hostTeams");box.textContent="";
   if(!S.teams.length){box.append(el("p",{class:"muted",text:"No teams yet."}));}
-  var phones={};S.hostTeams.forEach(function(t){phones[t.id]=t.phones||[];});
+  var phones={},paidBy={};S.hostTeams.forEach(function(t){phones[t.id]=t.phones||[];paidBy[t.id]=t.paid===true;});
   S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(t){
-    var list=phones[t.id]||[],armed=S.armed===t.id,pl=t.players||[];
+    var list=phones[t.id]||[],armed=S.armed===t.id,pl=t.players||[],isPaid=paidBy[t.id]===true;
     box.append(el("div",{class:"hostteam"},
       el("div",null,el("strong",{text:String(t.name||"Team")}),
         el("span",{class:"muted",style:"display:block",text:pl.length?pl.join(", "):"No players listed"}),
         el("span",{class:"muted",style:"display:block",text:list.length?list.map(prettyPhone).join(", "):"No cell numbers joined"})),
       el("div",{class:"hostbtns"},
-        el("button",{type:"button",class:"btn small "+(t.paid?"":"ghost"),"aria-pressed":t.paid?"true":"false",onclick:function(){
-          api("/api/host/paid",{teamId:t.id,paid:!t.paid},true).then(function(){toast(t.paid?"Marked not paid":"Marked paid");},failed);
-        }},t.paid?"Paid ✓":"Mark paid"),
+        el("button",{type:"button",class:"btn small "+(isPaid?"":"ghost"),"aria-pressed":isPaid?"true":"false",onclick:function(){
+          api("/api/host/paid",{teamId:t.id,paid:!isPaid},true).then(function(r){S.hostTeams=r.teams||S.hostTeams;S.hostRev=S.rev;toast(isPaid?"Marked not paid":"Marked paid");renderHost();renderTeams();},failed);
+        }},isPaid?"Paid \u2713":"Mark paid"),
         el("button",{type:"button",class:"btn small "+(armed?"danger":"ghost"),onclick:function(){
           if(!armed){S.armed=t.id;renderHost();return;}
           S.armed=null;api("/api/host/remove",{teamId:t.id},true).then(function(){toast("Team removed");},failed);

@@ -126,7 +126,7 @@ function save(b = cur) {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart, comments: state.comments, contests: state.contests };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart, comments: state.comments, contests: state.contests };
 }
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
@@ -227,7 +227,8 @@ function setScore(team, hole, strokes) {
   if (team.scores[hole - 1] === strokes) return;
   team.scores[hole - 1] = strokes; changed();
 }
-function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, phones: t.phones })); }
+// What only the host is sent: each team's cell numbers and whether its entry fee is paid.
+function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, phones: t.phones, paid: t.paid === true })); }
 
 // ---------- actions ----------
 const actions = {
@@ -350,7 +351,7 @@ const actions = {
   '/api/host/paid'(b, req) {
     requireHost(req);
     const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
-    t.paid = b.paid === true; changed(); return { ok: true };
+    t.paid = b.paid === true; changed(); return { ok: true, teams: hostTeams() };
   },
   '/api/host/fee'(b, req) {
     requireHost(req);
