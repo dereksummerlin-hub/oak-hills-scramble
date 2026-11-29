@@ -468,7 +468,6 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
     </svg>
     <p class="tk-sub">Three birdies in a row. Gobble gobble.</p>
     <button type="button" class="btn" id="turkeyClose">Gobble on</button>
-    <button type="button" class="linkbtn" id="turkeyAgain" style="align-self:center;color:#fff">Hear it again</button>
   </div>
 </div>
 <div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog" aria-modal="true" aria-label="Chirp"></div></div>
@@ -831,7 +830,6 @@ function inTurkey(t,h){
 }
 function showTurkey(){$("turkey").hidden=false;gobble();try{navigator.vibrate&&navigator.vibrate([80,60,80,60,300]);}catch(e){}}
 $("turkeyClose").addEventListener("click",function(){$("turkey").hidden=true;});
-$("turkeyAgain").addEventListener("click",function(){unlockAudio();gobble();});
 
 /* ---------- chirps: each team gets one, earned with its first birdie, to use whenever ---------- */
 var chirpQ=[],chirpSeen={};
