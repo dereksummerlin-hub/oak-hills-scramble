@@ -18,7 +18,7 @@ for (const [url, file, type] of [['/logo.svg', 'logo.svg', 'image/svg+xml'], ['/
   try { FILES[url] = { body: fs.readFileSync(path.join(__dirname, 'public', file)), type }; } catch {}
 }
 const MAX_TEAMS = 80;
-const MAX_PHONES = 8;
+const MAX_PHONES = 4; // a four-man team: up to four players signed in with their own cell numbers
 const MAX_CHIRPS = 60;
 const MAX_COMMENTS = 250;
 const PAR = [4, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 4, 4];
@@ -52,7 +52,7 @@ function load(file) {
         id: t.id, name: String(t.name || 'Team').slice(0, 30),
         phones: Array.isArray(t.phones) ? t.phones.filter(p => /^\d{10}$/.test(p)) : [],
         scores: Array.from({ length: 18 }, (_, i) => validStrokes(t.scores && t.scores[i]) ? t.scores[i] : null),
-        players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null, venmo: cleanVenmo(t.venmo),
+        players: cleanPlayers(t.players), paid: t.paid === true, votes: cleanVotes(t), venmo: cleanVenmo(t.venmo),
         created: Number(t.created) || Date.now(),
       }));
       if (Array.isArray(raw.comments)) state.comments = raw.comments.filter(c => c && typeof c.id === 'string' && state.teams.some(t => t.id === c.team) && Number.isInteger(c.hole) && c.hole >= 1 && c.hole <= 18)
@@ -79,11 +79,11 @@ function tidyPlayoff() {
   po.a = order[0].t.id; po.b = order[1].t.id;
   if (order[2] && order[2].k[0] === order[1].k[0]) { po.tiebreak = true; po.deadHeat = cmpKey(order[1].k, order[2].k) === 0; }
   if (po.winner !== po.a && po.winner !== po.b) po.winner = null;
-  for (const t of state.teams) if (t.pick && t.pick !== po.a && t.pick !== po.b) t.pick = null;
+  for (const t of state.teams) for (const p of Object.keys(t.votes)) if ((t.votes[p] !== po.a && t.votes[p] !== po.b) || !t.phones.includes(p)) delete t.votes[p];
 }
 const DEMO_FILE = path.join(DATA_DIR, 'demo.json');
 // The demo starts as a finished six-team tournament so the leaderboard, playoff and chirps all have something to show.
-const DEMO_SEED = 3; // raise this to replace everyone's saved demo board with the new starting state below
+const DEMO_SEED = 4; // raise this to replace everyone's saved demo board with the new starting state below
 function seedDemo() {
   // a card with a birdie on each listed hole (a hole listed twice is an eagle) and a bogey on each negative one
   const card = list => { const sc = PAR.slice(); for (const h of list) { if (h > 0) sc[h - 1] -= 1; else sc[-h - 1] += 1; } return sc; };
@@ -111,13 +111,15 @@ function seedDemo() {
   ];
   const st = blank();
   st.seed = DEMO_SEED;
-  st.teams = T.map((t, i) => ({ id: 'demo' + (i + 1), name: t[0], phones: ['20355501' + String(i + 1).padStart(2, '0')], players: t[1],
-    scores: card(Array.isArray(t[2]) ? t[2] : spread(i, t[2])), paid: i % 4 !== 3, pick: null, venmo: '', created: i + 1 }));
+  st.teams = T.map((t, i) => ({ id: 'demo' + (i + 1), name: t[0], phones: [0, 1, 2, 3].map(m => '2035550' + (m + 1) + String(i + 1).padStart(2, '0')), players: t[1],
+    scores: card(Array.isArray(t[2]) ? t[2] : spread(i, t[2])), paid: i % 4 !== 3, votes: {}, venmo: '', created: i + 1 }));
   st.cart = { name: 'Jess', phone: '2035550199', venmo: '', price: 20 };
   st.fee = { amount: 100, per: 'player', venmo: '' };
-  // 18 teams in the field: 14 picked Fleetwood's Dad to win it all, 4 picked Dan Lane
-  const forDan = new Set(['demo2', 'demo5', 'demo9', 'demo14']);
-  st.teams.forEach(t => { t.pick = forDan.has(t.id) ? 'demo2' : 'demo1'; });
+  // 72 players vote: 50 for Fleetwood's Dad and 22 for Dan Lane. Four whole teams are all in on Fleetwood's Dad;
+  // every other team is split, so nobody is all in on Dan Lane.
+  const allIn = new Set(['demo1', 'demo3', 'demo4', 'demo6']);
+  const forDan = { demo2: 3, demo5: 2, demo7: 2, demo8: 2, demo9: 2, demo10: 2, demo11: 2 }; // players on each split team voting Dan Lane; the rest have 1
+  st.teams.forEach(t => { const n = allIn.has(t.id) ? 0 : forDan[t.id] || 1; t.phones.forEach((p, m) => { t.votes[p] = m < n ? 'demo2' : 'demo1'; }); });
   st.comments = [
     { id: 'democ1', team: 'demo1', hole: 8, from: 'demo2', by: 'Dan Lane', text: 'Two eagles on 8? Who is keeping this card?', at: Date.now() - 40 * 60000 },
     { id: 'democ2', team: 'demo1', hole: 8, from: 'demo1', by: "Fleetwood's Dad", text: 'Count them and weep.', at: Date.now() - 38 * 60000 },
@@ -152,7 +154,7 @@ function save(b = cur) {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart, comments: state.comments, contests: state.contests };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => { const v = voteSummary(t); return { id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, venmo: t.venmo || '', pv: v.pv, full: v.full }; }), chirps: state.chirps, cart: state.cart, comments: state.comments, contests: state.contests };
 }
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
@@ -212,6 +214,20 @@ function cleanContests(c) {
   const hole = v => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 18 ? n : 0; };
   return { ctp: hole(c.ctp), ld: hole(c.ld), putt: hole(c.putt) };
 }
+// Playoff votes: one per signed-in player, kept as phone -> the finalist's team id.
+function cleanVotes(t) {
+  const out = {}, phones = Array.isArray(t.phones) ? t.phones : [];
+  if (t.votes && typeof t.votes === 'object') { for (const p of phones) if (typeof t.votes[p] === 'string') out[p] = t.votes[p]; }
+  else if (typeof t.pick === 'string') { for (const p of phones) out[p] = t.pick; }
+  return out;
+}
+// How one team's players voted: how many for each finalist, and which finalist (if any) the whole team got behind.
+// A team is "all in" when it has at least two players signed in and every one of them voted the same way.
+function voteSummary(t) {
+  const pv = {}; for (const p of t.phones) { const v = t.votes[p]; if (v) pv[v] = (pv[v] || 0) + 1; }
+  const ids = Object.keys(pv);
+  return { pv, full: t.phones.length >= 2 && ids.length === 1 && pv[ids[0]] === t.phones.length ? ids[0] : null };
+}
 function cleanFee(f) {
   const amount = Math.round(Number(f.amount) * 100) / 100;
   const venmo = String(f.venmo == null ? '' : f.venmo).trim().replace(/^@/, '');
@@ -265,23 +281,15 @@ const actions = {
   },
   '/api/me'(b) {
     const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
-    const t = teamOfPhone(p); return { teamId: t ? t.id : null, cart: isCart(p) };
+    const t = teamOfPhone(p); return { teamId: t ? t.id : null, cart: isCart(p), vote: t ? t.votes[p] || null : null };
   },
-  '/api/team'(b) {
-    const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
-    const mine = teamOfPhone(p); if (mine) return { teamId: mine.id };
-    if (isCart(p)) throw new Oops(409, 'This number is the cart. Open the Cart tab for your orders.');
-    const name = cleanName(b.name); if (!name) throw new Oops(400, 'Give your team a name.');
-    if (nameTaken(name)) throw new Oops(409, 'That name is taken. Join it from the list, or pick another name.');
-    if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full. Ask the host for help.');
-    const t = { id: newId(), name, phones: [p], scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers([b.player]), paid: false, pick: null, venmo: '' };
-    state.teams.push(t); changed(); return { teamId: t.id };
-  },
+  '/api/team'() { throw new Oops(403, 'Teams are set up by the host. Pick your team from the list.'); },
   '/api/team/join'(b) {
     const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
     const mine = teamOfPhone(p); if (mine) return { teamId: mine.id };
     const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
-    if (t.phones.length >= MAX_PHONES) throw new Oops(409, 'That team already has ' + MAX_PHONES + ' phones on it. Ask the host for help.');
+    if (isCart(p)) throw new Oops(409, 'This number is the cart. Open the Cart tab for your orders.');
+    if (t.phones.length >= MAX_PHONES) throw new Oops(409, 'That team already has four players signed in. Ask the host for help.');
     t.phones.push(p);
     const who = cleanName(b.player);
     if (who && t.players.length < 4 && !t.players.some(n => n.toLowerCase() === who.toLowerCase())) t.players.push(who);
@@ -292,6 +300,11 @@ const actions = {
     if (!t) throw new Oops(403, 'This number is not on a team. Join your team again.');
     setScore(t, b.hole, b.strokes === null ? null : b.strokes); return { ok: true };
   },
+  '/api/team/leave'(b) {
+    const p = cleanPhone(b.phone), t = p && teamOfPhone(p);
+    if (t) { t.phones = t.phones.filter(x => x !== p); delete t.votes[p]; changed(); }
+    return { ok: true };
+  },
   '/api/pick'(b) {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first, then make your pick.');
@@ -299,7 +312,7 @@ const actions = {
     if (!po.final) throw new Oops(409, 'Picks open once every team has finished 18 holes.');
     if (po.winner) throw new Oops(409, 'The champion has been declared, so picks are closed.');
     if (b.teamId !== po.a && b.teamId !== po.b) throw new Oops(400, 'Pick one of the two finalists.');
-    t.pick = b.teamId; changed(); return { ok: true };
+    t.votes[p] = b.teamId; changed(); return { ok: true, vote: b.teamId };
   },
   '/api/host/winner'(b, req) {
     requireHost(req);
@@ -395,7 +408,7 @@ const actions = {
     if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full.');
     let phones = [];
     if (b.phone) { const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'That cell number needs 10 digits, or leave it blank.'); if (teamOfPhone(p)) throw new Oops(409, 'That cell number is already on another team.'); phones = [p]; }
-    state.teams.push({ id: newId(), name, phones, scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers(b.players), paid: false, pick: null, venmo: '' }); changed();
+    state.teams.push({ id: newId(), name, phones, scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers(b.players), paid: false, votes: {}, venmo: '' }); changed();
     return { ok: true, teams: hostTeams() };
   },
   '/api/host/remove'(b, req) {

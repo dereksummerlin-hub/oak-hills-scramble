@@ -255,7 +255,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
     <div id="joinNotice" class="notice" hidden></div>
     <form id="phoneForm" class="card" hidden novalidate>
       <h2>Join the tournament</h2>
-      <p class="muted">Playing? Enter your cell number to get your team on the board. No text is sent. Just watching? You don't need to join: every other tab is open to everyone.</p>
+      <p class="muted">Playing? Sign in with your cell number, then join your team. No text is sent. Just watching? You don't need to sign in: every other tab is open to everyone.</p>
       <div class="field">
         <label for="phone">Cell number</label>
         <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="203 555 0123">
@@ -271,21 +271,14 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
         <label for="myName">Your name</label>
         <input id="myName" type="text" maxlength="30" autocomplete="name" placeholder="First and last name">
       </div>
-      <form id="newTeamForm" novalidate style="display:flex;flex-direction:column;gap:12px">
-        <div class="field">
-          <label for="newTeam">New team name</label>
-          <input id="newTeam" type="text" maxlength="30" autocomplete="off" placeholder="The Mulligans">
-        </div>
-        <button class="btn" type="submit" id="createBtn">Create team</button>
-      </form>
       <div id="joinExisting" style="display:flex;flex-direction:column;gap:12px" hidden>
-        <p class="or">or</p>
         <div class="field">
-          <label for="existing">Join a team already on the board</label>
+          <label for="existing">Your team</label>
           <select id="existing"></select>
         </div>
-        <button class="btn ghost" type="button" id="joinBtn">Join this team</button>
+        <button class="btn" type="button" id="joinBtn">Join this team</button>
       </div>
+      <p class="muted" id="noTeams" hidden>No teams with an open spot yet. The host sets up each team and invites its captain; once yours is on the board, pick it here.</p>
       <p id="pickErr" class="err" hidden></p>
       <button class="linkbtn" type="button" id="changeNum">Use a different number</button>
     </div>
@@ -368,7 +361,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
       <p>This event uses live digital scoring in this app.</p>
       <ol>
         <li>Open the Join tab and enter your cell number.</li>
-        <li>Create your team, or pick it from the list.</li>
+        <li>Pick your team from the list. Every player signs in with their own cell.</li>
         <li>Open My team to see your scorecard.</li>
         <li>Tap a hole and set your team’s score.</li>
         <li>Post your team’s score after each hole.</li>
@@ -434,12 +427,15 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
       </form>
     </div>
     <div class="card">
-      <h2>Add a team</h2>
+      <h2>Invite a captain</h2>
+      <p class="muted">Set up the team with its captain's cell, then text them the link. Their players sign in with their own numbers and join the team.</p>
       <form id="hostAdd" novalidate style="display:flex;flex-direction:column;gap:12px">
         <div class="field"><label for="haName">Team name</label><input id="haName" type="text" maxlength="30" autocomplete="off"></div>
-        <div class="field"><label for="haPhone">Captain's cell (optional)</label><input id="haPhone" type="tel" inputmode="tel" autocomplete="off"></div>
+        <div class="field"><label for="haCap">Captain's name</label><input id="haCap" type="text" maxlength="30" autocomplete="off"></div>
+        <div class="field"><label for="haPhone">Captain's cell</label><input id="haPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="203 555 0123"></div>
         <p id="haErr" class="err" hidden></p>
         <button class="btn" type="submit">Add team</button>
+        <a id="haInvite" class="btn ghost" hidden></a>
       </form>
     </div>
     <div class="card">
@@ -475,7 +471,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
         <g fill="#d98f78"><circle cx="110" cy="160" r="3"/><circle cx="134" cy="150" r="3"/><circle cx="160" cy="158" r="3"/><circle cx="186" cy="150" r="3"/><circle cx="122" cy="186" r="3"/><circle cx="150" cy="194" r="3"/><circle cx="178" cy="184" r="3"/><circle cx="200" cy="176" r="3"/><circle cx="98" cy="186" r="3"/><circle cx="140" cy="216" r="3"/><circle cx="170" cy="212" r="3"/></g>
         <path d="M70 196 q-26 6 -34 -10 M72 206 q-22 16 -38 6" fill="none" stroke="#e3733a" stroke-width="6" stroke-linecap="round"/>
         <path d="M132 232 q18 10 36 0" fill="none" stroke="#1a2033" stroke-width="4" stroke-linecap="round"/>
-        <g fill="#f3b9a4" stroke="#1a2033" stroke-width="3.5"><circle cx="144" cy="250" r="7"/><circle cx="157" cy="250" r="7"/><path d="M146 244 q4.5 -3 9 0 l0 16 q-4.5 6 -9 0 Z"/></g>
+        <g class="tk-bits" fill="#f3b9a4" stroke="#1a2033" stroke-width="3.5"><circle cx="144" cy="250" r="7"/><circle cx="157" cy="250" r="7"/><path d="M146 244 q4.5 -3 9 0 l0 16 q-4.5 6 -9 0 Z"/></g>
       </g>
     </svg>
     <p class="tk-sub">Three birdies in a row!</p>
@@ -661,6 +657,12 @@ function renderTeam(){
   note.append("This tab is the scorecard for players. Everything else is open to view without joining. ",el("button",{type:"button",class:"btn small",style:"margin-top:8px;display:block",onclick:function(){S.tab="join";renderAll();}},"Join the tournament"));
 }
 function myTeam(){return S.me.teamId?teamById(S.me.teamId):null;}
+function appLink(){return location.origin+"/"+(DEMO?"#demo":"");}
+function inviteText(t,captain){
+  var ev=(S.name||"the Turkey Bowl Invitational");
+  return captain?"You're captain of "+String(t.name||"your team")+" for "+ev+". Open this link, sign in on the Join tab with this cell number, then send it to your players so they can join your team: "+appLink()
+    :"Join "+String(t.name||"our team")+" for "+ev+". Open this link, sign in on the Join tab with your cell number and pick "+String(t.name||"our team")+": "+appLink();
+}
 function renderJoin(){
   var note=$("joinNotice"),pf=$("phoneForm"),pb=$("pickBox"),jb=$("joinedBox");
   note.hidden=pf.hidden=pb.hidden=jb.hidden=true;
@@ -674,7 +676,7 @@ function renderJoin(){
     for(var i=0;i<4;i++)slots.append(el("input",{id:"pl"+i,type:"text",maxlength:"30",autocomplete:"off","aria-label":"Player "+(i+1),placeholder:"Player "+(i+1),value:(t.players&&t.players[i])||""}));
     jb.append(el("h2",{text:"You're in"}),
       el("div",{class:"teamline"},el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
-        el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+(t.members===1?"1 phone":t.members+" phones")+" on this team"}))),
+        el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+t.members+" of 4 players signed in"}))),
       el("div",{class:"field"},el("label",{for:"tname",text:"Team name"}),el("input",{id:"tname",type:"text",maxlength:"30",autocomplete:"off",value:String(t.name||"")})),
       el("div",{class:"field"},el("label",{for:"pl0",text:"Your four players"}),slots),
       el("button",{type:"button",class:"btn ghost",onclick:function(){
@@ -687,9 +689,14 @@ function renderJoin(){
           document.activeElement&&document.activeElement.blur();toast("Saved: "+String(t.name)+(t.players.length?" \u00b7 "+t.players.join(", "):""));renderAll();
         },function(e){btn.disabled=false;btn.textContent="Save team";failed(e);});
       }},"Save team"),
-      el("p",{class:"muted",text:"Teammates can join too: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
+      el("p",{class:"muted",text:"Every player signs in with their own cell number on the Join tab, then picks "+String(t.name||"your team")+" from the list. Each player gets a playoff vote."}),
+      el("a",{class:"btn ghost",hidden:t.members>=4,href:"sms:?&body="+encodeURIComponent(inviteText(t,false))},"Text the link to a teammate"),
       el("button",{type:"button",class:"btn",onclick:function(){S.tab="team";renderAll();window.scrollTo(0,0);}},"Open my scorecard"),
-      el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();}},"Use a different number"));
+      el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();}},"Use a different number"),
+      el("button",{type:"button",class:"linkbtn",onclick:function(){
+        var btn=this;if(!btn.armed){btn.armed=true;btn.textContent="Tap again to leave "+String(t.name||"this team");return;}
+        api("/api/team/leave",{phone:S.me.phone}).then(function(){S.me.teamId=null;S.myVote=null;remember();toast("You left "+String(t.name||"the team"));renderAll();},failed);
+      }},"Leave this team"));
     return;
   }
   if(!S.me.phone){pf.hidden=false;return;}
@@ -702,10 +709,10 @@ function renderJoin(){
   pb.hidden=false;
   $("pickHint").textContent="Number ending "+S.me.phone.slice(-4)+" isn't on a team yet.";
   var sel=$("existing"),keep=sel.value;sel.textContent="";
-  S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));})
-    .forEach(function(x){sel.append(el("option",{value:x.id,text:String(x.name||"Team")}));});
+  var open=S.teams.filter(function(x){return (x.members||0)<4;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
+  open.forEach(function(x){sel.append(el("option",{value:x.id,text:String(x.name||"Team")+" ("+(x.members||0)+" of 4 signed in)"}));});
   if(keep&&teamById(keep))sel.value=keep;
-  $("joinExisting").hidden=!S.teams.length;
+  $("joinExisting").hidden=!open.length;$("noTeams").hidden=!!open.length;
 }
 function pickHole(t,h){S.hole=h;S.strokes=score(t,h)||PAR[h-1];S.strokesFor=t.id+":"+h;}
 function nextOpen(t,from){for(var i=1;i<=18;i++){var h=((from-1+i)%18)+1;if(!score(t,h))return h;}return null;}
@@ -1056,18 +1063,21 @@ function renderCart(){
 }
 
 /* ---------- playoff ---------- */
-// Two turkeys squaring off, each as wide as its share of the picks: 8 picks against 2 makes one four times the other.
-function arena(A,B,na,nb,winner){
+// Two turkeys squaring off, each as wide as its share of the players' votes: 8 votes against 2 makes one four times the other.
+// Every whole team that is all in on a finalist makes that turkey's bits bigger.
+function arena(A,B,na,nb,fa,fb,winner){
   var src=document.querySelector(".tk-bird"),row=el("div",{class:"arena"});
-  function bird(t,n,other,right){
+  function bird(t,n,other,full,right){
     var col=el("div",{class:"acol"+(right?" r":"")+(winner&&winner!==t.id?" out":"")}),svg=src.cloneNode(true);
     svg.setAttribute("class","abird");svg.removeAttribute("aria-hidden");svg.setAttribute("role","img");
-    svg.setAttribute("aria-label",String(t.name||"Team")+": "+n+(n===1?" pick":" picks"));
-    col.style.flex=(n+other?n:1)+" 1 0";                       // width in proportion to picks; equal when nobody has picked
+    svg.setAttribute("aria-label",String(t.name||"Team")+": "+n+(n===1?" vote":" votes")+(full?", "+full+(full===1?" whole team":" whole teams")+" all in":""));
+    var bits=svg.querySelector(".tk-bits"),k=Math.min(4,1+full*0.5);
+    if(bits&&k>1){bits.setAttribute("transform","translate(150.5 243) scale("+k+") translate(-150.5 -243)");bits.setAttribute("stroke-width",String(Math.round(50/k)/10));}
+    col.style.flex=(n+other?n:1)+" 1 0";      // width in proportion to votes; equal when nobody has voted
     col.append(el("span",{class:"votes",text:"+"+n}),svg);
     return col;
   }
-  row.append(bird(A,na,nb,false),bird(B,nb,na,true));
+  row.append(bird(A,na,nb,fa,false),bird(B,nb,na,fb,true));
   return el("div",{class:"card"},row,
     el("div",{class:"anames"},el("span",{text:String(A.name||"Team")}),el("span",{text:String(B.name||"Team")})));
 }
@@ -1077,7 +1087,7 @@ function renderPlayoff(){
   box.textContent="";
   var po=S.playoff||{},A=teamById(po.a),B=teamById(po.b),me=myTeam();
   box.append(el("div",{class:"rules-head"},el("h2",{text:"Playoff"}),
-    el("p",{class:"muted",text:"The top two teams after 18 holes play for the title. Every team gets one pick for who wins it all."})));
+    el("p",{class:"muted",text:"The top two teams after 18 holes play for the title. Every player gets one vote for who wins it all, and a whole team voting the same way makes that turkey a bigger man."})));
   if(!po.final||!A||!B){
     var rows=ranked().filter(function(r){return r.s.thru;}),top=rows.slice(0,2);
     var c=el("div",{class:"card"},el("h3",{text:"Final two: not set yet"}),
@@ -1092,36 +1102,41 @@ function renderPlayoff(){
     box.append(c);return;
   }
   box.append(el("p",{class:"muted",style:"margin-top:-6px",text:"Top two after 18 holes."+(po.deadHeat?" Second place was still tied after matching scorecards, so the host should settle who plays.":po.tiebreak?" The tie for a playoff spot was broken by matching scorecards: back nine, then last six, last three, then the 18th hole.":"")}));
-  var backers={};backers[A.id]=[];backers[B.id]=[];
-  S.teams.forEach(function(t){if(t.pick&&backers[t.pick])backers[t.pick].push(String(t.name||"Team"));});
-  var total=backers[A.id].length+backers[B.id].length;
-  if(po.winner){var W=teamById(po.winner);box.append(el("div",{class:"notice",style:"background:var(--green);color:var(--green-ink);font-size:17px"},
-    "Champion: "+String(W.name||"Team")+". "+(backers[W.id].length?"Called it: "+backers[W.id].join(", ")+".":"Nobody picked them.")));}
+  var votes={},allIn={};votes[A.id]=votes[B.id]=0;allIn[A.id]=[];allIn[B.id]=[];
+  S.teams.forEach(function(t){
+    var pv=t.pv||{};votes[A.id]+=pv[A.id]||0;votes[B.id]+=pv[B.id]||0;
+    if(t.full&&allIn[t.full])allIn[t.full].push(String(t.name||"Team"));
+  });
+  var total=votes[A.id]+votes[B.id];
+  if(po.winner){var W=teamById(po.winner),wn=votes[W.id];box.append(el("div",{class:"notice",style:"background:var(--green);color:var(--green-ink);font-size:17px"},
+    "Champion: "+String(W.name||"Team")+". "+(wn?wn+(wn===1?" player":" players")+" called it.":"Nobody voted for them.")));}
   function side(t){
-    var s=stats(t),n=backers[t.id].length,mine=me&&me.pick===t.id,won=po.winner===t.id;
+    var s=stats(t),n=votes[t.id],full=allIn[t.id],mine=!!me&&S.myVote===t.id,won=po.winner===t.id;
     var card=el("div",{class:"card final"+(won?" win":"")},
       el("div",{class:"thead"},el("div",{class:"tn"},String(t.name||"Team"),won?el("small",{text:"Champion"}):null),
         el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})),
       el("p",{class:"muted",text:(t.players&&t.players.length)?t.players.join(", "):"No players listed"}),
       el("div",{class:"bar"},el("i",{style:"width:"+(total?Math.round(n/total*100):0)+"%"})),
-      el("p",null,el("strong",{text:n+(n===1?" team":" teams")+" picked them"}),n?": "+backers[t.id].join(", "):""));
+      el("p",null,el("strong",{text:n+(n===1?" player":" players")+" voted for them"})),
+      el("p",{class:"muted"},full.length?el("strong",{text:full.length+(full.length===1?" whole team":" whole teams")+" all in: "}):"No whole team is all in yet.",full.length?full.join(", "):null));
     if(!po.winner&&me)card.append(el("button",{type:"button",class:"btn"+(mine?"":" ghost"),disabled:mine,onclick:function(){
-      api("/api/pick",{phone:S.me.phone,teamId:t.id}).then(function(){toast("Your pick: "+String(t.name||"Team"));},failed);
-    }},mine?"Your pick":"Pick "+String(t.name||"Team")));
+      api("/api/pick",{phone:S.me.phone,teamId:t.id}).then(function(){S.myVote=t.id;toast("Your vote: "+String(t.name||"Team"));renderPlayoff();},failed);
+    }},mine?"Your vote":"Vote "+String(t.name||"Team")));
     if(S.host)card.append(el("button",{type:"button",class:"btn small ghost",style:"align-self:flex-start",onclick:function(){
       api("/api/host/winner",{teamId:won?null:t.id},true).then(function(){toast(won?"Champion cleared":"Champion declared");},failed);
     }},won?"Undo champion":"Declare champion"));
     return card;
   }
-  box.append(arena(A,B,backers[A.id].length,backers[B.id].length,po.winner),side(A),el("div",{class:"vs",text:"VS"}),side(B));
-  if(!po.winner&&!me&&!S.host)box.append(el("p",{class:"muted",text:"Join a team to make a pick."}));
+  box.append(arena(A,B,votes[A.id],votes[B.id],allIn[A.id].length,allIn[B.id].length,po.winner),side(A),el("div",{class:"vs",text:"VS"}),side(B));
+  if(!po.winner&&!me&&!S.host)box.append(el("p",{class:"muted",text:"Sign in on the Join tab and join your team to vote."}));
 }
 
 /* ---------- join ---------- */
 function lookUpMe(){
   if(!S.me.phone)return;
   api("/api/me",{phone:S.me.phone}).then(function(r){
-    if(r.teamId!==S.me.teamId){S.me.teamId=r.teamId||null;remember();renderAll();}
+    var v=r.vote||null;
+    if(r.teamId!==S.me.teamId||v!==S.myVote){S.me.teamId=r.teamId||null;S.myVote=v;remember();renderAll();}
   },function(){});
 }
 $("phoneForm").addEventListener("submit",function(e){
@@ -1129,20 +1144,10 @@ $("phoneForm").addEventListener("submit",function(e){
   var d=cleanPhone($("phone").value),err=$("phoneErr");
   if(!d){err.hidden=false;err.textContent="Enter a 10-digit cell number, like 203 555 0123.";return;}
   err.hidden=true;
-  api("/api/me",{phone:d}).then(function(r){S.me={phone:d,teamId:r.teamId||null};if(S.me.teamId)S.tab="team";else if(r.cart)S.tab="cart";remember();renderAll();},failed);
+  api("/api/me",{phone:d}).then(function(r){S.me={phone:d,teamId:r.teamId||null};S.myVote=r.vote||null;if(S.me.teamId)S.tab="team";else if(r.cart)S.tab="cart";remember();renderAll();},failed);
 });
 $("changeNum").addEventListener("click",function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();});
 function pickErr(m){var p=$("pickErr");p.hidden=!m;p.textContent=m||"";}
-$("newTeamForm").addEventListener("submit",function(e){
-  e.preventDefault();
-  var nm=$("newTeam").value.trim();
-  if(!$("myName").value.trim()){pickErr("Add your name so your team knows who joined.");return;}
-  if(!nm){pickErr("Give your team a name.");return;}
-  if(S.busy)return;pickErr("");S.busy=true;$("createBtn").disabled=true;
-  api("/api/team",{phone:S.me.phone,name:nm,player:$("myName").value.trim()}).then(function(r){
-    S.busy=false;$("createBtn").disabled=false;$("newTeam").value="";S.me.teamId=r.teamId;S.tab="team";remember();renderAll();
-  },function(x){S.busy=false;$("createBtn").disabled=false;pickErr(x.message);});
-});
 $("joinBtn").addEventListener("click",function(){
   var id=$("existing").value;if(!id||S.busy)return;
   if(!$("myName").value.trim()){pickErr("Add your name so your team knows who joined.");return;}
@@ -1181,8 +1186,9 @@ function renderHost(){
     box.append(el("div",{class:"hostteam"},
       el("div",null,el("strong",{text:String(t.name||"Team")}),
         el("span",{class:"muted",style:"display:block",text:pl.length?pl.join(", "):"No players listed"}),
-        el("span",{class:"muted",style:"display:block",text:list.length?list.map(prettyPhone).join(", "):"No cell numbers joined"})),
+        el("span",{class:"muted",style:"display:block",text:list.length?list.map(prettyPhone).join(", "):"No players signed in"})),
       el("div",{class:"hostbtns"},
+        list.length?el("a",{class:"btn small ghost",href:"sms:+1"+list[0]+"?&body="+encodeURIComponent(inviteText(t,true))},"Text invite"):null,
         el("button",{type:"button",class:"btn small "+(isPaid?"":"ghost"),"aria-pressed":isPaid?"true":"false",onclick:function(){
           api("/api/host/paid",{teamId:t.id,paid:!isPaid},true).then(function(r){S.hostTeams=r.teams||S.hostTeams;S.hostRev=S.rev;toast(isPaid?"Marked not paid":"Marked paid");renderHost();renderTeams();},failed);
         }},isPaid?"Paid \u2713":"Mark paid"),
@@ -1226,11 +1232,13 @@ $("feeForm").addEventListener("submit",function(e){
 });
 $("hostAdd").addEventListener("submit",function(e){
   e.preventDefault();if(S.busy)return;
-  var nm=$("haName").value.trim(),raw=$("haPhone").value.trim(),err=$("haErr");
+  var nm=$("haName").value.trim(),raw=$("haPhone").value.trim(),cap=$("haCap").value.trim(),err=$("haErr"),d=cleanPhone(raw),inv=$("haInvite");
   if(!nm){err.hidden=false;err.textContent="Enter a team name.";return;}
-  err.hidden=true;S.busy=true;
-  api("/api/host/team",{name:nm,phone:raw||null},true).then(function(){
-    S.busy=false;$("haName").value="";$("haPhone").value="";toast(nm+" added");
+  if(!d){err.hidden=false;err.textContent="Enter the captain's 10-digit cell number.";return;}
+  err.hidden=true;S.busy=true;inv.hidden=true;
+  api("/api/host/team",{name:nm,phone:d,players:cap?[cap]:[]},true).then(function(r){
+    S.busy=false;S.hostTeams=r.teams||S.hostTeams;S.hostRev=S.rev;$("haName").value="";$("haPhone").value="";$("haCap").value="";toast(nm+" added");
+    inv.href="sms:+1"+d+"?&body="+encodeURIComponent(inviteText({name:nm},true));inv.textContent="Text the invite to "+(cap||prettyPhone(d));inv.hidden=false;renderHost();
   },function(x){S.busy=false;err.hidden=false;err.textContent=x.message;});
 });
 $("chirpClear").addEventListener("click",function(){
@@ -1260,7 +1268,9 @@ function apply(st){
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
   S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.comments=st.comments||[];S.contests=st.contests||S.contests;S.rev=st.rev;S.loaded=true;
   if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
-  if(S.me.phone&&!S.me.teamId)lookUpMe();
+  // ask again who this phone is (team and playoff vote) when it has no team yet, or the finalists or the sign-in changed
+  var vk=[S.playoff.a,S.playoff.b,S.me.phone,S.me.teamId].join("|");
+  if(S.me.phone&&(!S.me.teamId||vk!==S.voteKey)){S.voteKey=vk;lookUpMe();}
   if(isCartMe()&&!S.cartLanded){S.cartLanded=true;if(S.tab==="board")S.tab="cart";} // the cart's phone opens on her orders
   refreshHost();renderAll();gatherChirps();gatherComments();if(S.thread)fillThread();
 }
