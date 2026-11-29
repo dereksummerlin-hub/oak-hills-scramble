@@ -1107,15 +1107,13 @@ function renderCart(){
   var box=$("cartBox");box.textContent="";
   var open=S.chirps.filter(function(c){return !c.done;}),done=S.chirps.filter(function(c){return c.done;}).slice(-8).reverse();
   box.append(el("div",{class:"rules-head"},el("h2",{text:"Fireball orders"}),
-    el("p",{class:"muted",text:open.length?open.length+(open.length===1?" order":" orders")+" waiting. This list updates by itself; keep it open.":"No orders waiting. New ones show up here by themselves."})));
+    el("p",{class:"muted",text:open.length?open.length+" waiting":"No orders waiting"})));
   function row(c){
-    var to=teamById(c.to),from=teamById(c.from),now=to?currentHole(to):null;
+    var to=teamById(c.to),now=to?currentHole(to):null;
     var card=el("div",{class:"card tcard"},
       el("div",{class:"thead"},el("div",{class:"tn"},"Deliver to "+(to?String(to.name||"Team"):"a team")),
-        el("span",{class:"pill "+(c.done?"ok":"due"),text:c.done?"Delivered":"Waiting"})),
-      el("div",{class:"final"},el("div",{class:"big",text:c.done?holeText(c.hole):(now?"Hole "+now:"Finished")})),
-      el("p",{class:"muted",text:(c.done?"":"Where they are now. Ordered when they were on "+holeText(c.hole)+". ")+"From "+(from?String(from.name||"a team"):"a team")+" · "+ago(c.at)}),
-      to&&to.players&&to.players.length?el("p",{text:"Players: "+to.players.join(", ")}):null);
+        el("span",{class:"pill "+(c.done?"ok":"due"),text:c.done?"Delivered":"Waiting"})));
+    if(!c.done)card.append(el("div",{class:"final"},el("div",{class:"big",text:now?"Playing Hole "+now:"Finished"}))); // where the team is right now
     card.append(el("button",{type:"button",class:"btn"+(c.done?" ghost small":""),onclick:function(){
       api("/api/cart/done",{phone:S.me.phone,id:c.id,done:!c.done},S.host).then(function(){toast(c.done?"Moved back to waiting":"Marked delivered");},failed);
     }},c.done?"Undo":"Delivered"));
