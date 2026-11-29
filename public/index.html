@@ -189,6 +189,8 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .acol.r .abird{transform:scaleX(-1)}
 .votes{position:absolute;top:-26px;left:58%;min-width:30px;height:30px;padding:0 6px;border-radius:15px;background:#f2c24a;color:#15241b;border:2px solid #15241b;font-family:var(--display);font-size:18px;font-weight:700;line-height:26px;text-align:center;white-space:nowrap;z-index:1}
 .acol.r .votes{left:auto;right:58%}
+button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;font-size:15px;line-height:24px;background:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button.votes.bitsn::after{content:"";position:absolute;inset:-9px}
 .anames{display:flex;justify-content:space-between;gap:12px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;line-height:1.1}
 .anames span{overflow-wrap:anywhere}
 .anames span:last-child{text-align:right}
@@ -536,7 +538,7 @@ function remember(){try{localStorage.setItem(DEMO?"oakhills-demo":"oakhills-me",
 function recall(){try{var m=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo":"oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);}}catch(e){}}
 
 var toastT=null;
-function toast(msg){var t=$("toast");t.onclick=null;t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
+function toast(msg,ms){var t=$("toast");t.onclick=null;t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},ms||3500);}
 var RETRY={"/api/team/players":1,"/api/score":1,"/api/host/score":1,"/api/pick":1,"/api/me":1};
 function api(path,body,asHost,again){
   var h={"content-type":"application/json"};if(asHost)h["x-host-pin"]=S.pin||"";if(DEMO)h["x-board"]="demo";
@@ -1075,6 +1077,15 @@ function arena(A,B,na,nb,fa,fb,winner){
     if(bits&&k>1){bits.setAttribute("transform","translate(150.5 243) scale("+k+") translate(-150.5 -243)");bits.setAttribute("stroke-width",String(Math.round(50/k)/10));}
     col.style.flex=(n+other?n:1)+" 1 0";      // width in proportion to votes; equal when nobody has voted
     col.append(el("span",{class:"votes",text:"+"+n}),svg);
+    if(full){
+      // a second badge beside the bits: how many whole teams are all in
+      var words=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen"];
+      var said="Ay, Dios m\u00edo! Major cojones on this gobbler with "+(words[full]||full)+" entire "+(full===1?"team":"teams")+" flickin\u2019 his giblets!";
+      var nb=el("button",{type:"button",class:"votes bitsn","aria-label":full+(full===1?" whole team":" whole teams")+" all in. Tap for details.",text:"+"+full,onclick:function(){toast(said,7000);}});
+      var x=(150.5+15*k)/3+"%";nb.style.top=(243+9*k)/3+"%";
+      if(right){nb.style.left="auto";nb.style.right=x;}else{nb.style.right="auto";nb.style.left=x;}
+      col.append(nb);
+    }
     return col;
   }
   row.append(bird(A,na,nb,fa,false),bird(B,nb,na,fb,true));
