@@ -32,14 +32,15 @@ function readPin() {
 const PIN = readPin();
 
 // ---------- data ----------
-let state = { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [] };
+let state = { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], cart: { name: '', phone: '', venmo: '', price: 0 } };
 try {
   const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   if (raw && Array.isArray(raw.teams)) {
     state.name = typeof raw.name === 'string' ? raw.name : '';
     state.rev = Number(raw.rev) || 0;
     state.fee = cleanFee(raw.fee || {});
-    if (Array.isArray(raw.chirps)) state.chirps = raw.chirps.map(c => Object.assign({}, c, { photo: false, kind: 'fireball' })).filter(c => c && /^[0-9a-f]{16}$/.test(c.id) && state.teams.some(t => t.id === c.from) && state.teams.some(t => t.id === c.to)).slice(-MAX_CHIRPS);
+    state.cart = cleanCart(raw.cart || {});
+    if (Array.isArray(raw.chirps)) state.chirps = raw.chirps.map(c => ({ id: c.id, from: c.from, to: c.to, hole: Number(c.hole) || 0, at: Number(c.at) || 0, done: c.done === true, doneAt: c.doneAt || null })).filter(c => c && /^[0-9a-f]{16}$/.test(c.id) && state.teams.some(t => t.id === c.from) && state.teams.some(t => t.id === c.to)).slice(-MAX_CHIRPS);
     if (raw.playoff) state.playoff = { a: raw.playoff.a || null, b: raw.playoff.b || null, winner: raw.playoff.winner || null };
     state.teams = raw.teams.filter(t => t && typeof t.id === 'string').map(t => ({
       id: t.id, name: String(t.name || 'Team').slice(0, 30),
@@ -82,7 +83,7 @@ function save() {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart };
 }
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
@@ -106,6 +107,20 @@ function cleanPlayers(v) { return (Array.isArray(v) ? v : []).map(cleanName).fil
 function cleanVenmo(v) { const u = String(v == null ? '' : v).trim().replace(/^@/, ''); return /^[A-Za-z0-9_-]{5,30}$/.test(u) ? u : ''; }
 function dropChirps(keep) {
   state.chirps = state.chirps.filter(keep);
+}
+const MAX_TEAM_CHIRPS = 2;
+// The cart or beer person: gets the Fireball orders, and players pay her by Venmo.
+function cleanCart(c) {
+  const price = Math.round(Number(c.price) * 100) / 100;
+  return { name: cleanName(c.name), phone: cleanPhone(c.phone) || '', venmo: cleanVenmo(c.venmo), price: price > 0 && price <= 1000 ? price : 0 };
+}
+function isCart(phone) { return !!phone && !!state.cart.phone && phone === state.cart.phone; }
+function birdies(t) { let n = 0; for (let i = 0; i < 18; i++) if (t.scores[i] && t.scores[i] < PAR[i]) n++; return n; }
+// The hole a team is on: the first open hole that follows a posted one (works for shotgun starts too).
+function holeOf(t) {
+  if (!t.scores.some(v => v)) return 1;
+  for (let h = 1; h <= 18; h++) if (!t.scores[h - 1] && t.scores[(h + 16) % 18]) return h;
+  return 0; // finished
 }
 function cleanFee(f) {
   const amount = Math.round(Number(f.amount) * 100) / 100;
@@ -153,11 +168,12 @@ function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, ph
 const actions = {
   '/api/me'(b) {
     const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
-    const t = teamOfPhone(p); return { teamId: t ? t.id : null };
+    const t = teamOfPhone(p); return { teamId: t ? t.id : null, cart: isCart(p) };
   },
   '/api/team'(b) {
     const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
     const mine = teamOfPhone(p); if (mine) return { teamId: mine.id };
+    if (isCart(p)) throw new Oops(409, 'This number is the cart. Open the Cart tab for your orders.');
     const name = cleanName(b.name); if (!name) throw new Oops(400, 'Give your team a name.');
     if (nameTaken(name)) throw new Oops(409, 'That name is taken. Join it from the list, or pick another name.');
     if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full. Ask the host for help.');
@@ -210,14 +226,28 @@ const actions = {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first.');
     const to = teamById(String(b.to || '')); if (!to || to.id === t.id) throw new Oops(400, 'Pick another team to chirp.');
-    const hole = b.hole; if (!Number.isInteger(hole) || hole < 1 || hole > 18) throw new Oops(400, 'Pick a hole from 1 to 18.');
-    if (!(t.scores[hole - 1] && t.scores[hole - 1] < PAR[hole - 1])) throw new Oops(409, 'Chirps are earned with a birdie or better on that hole.');
-    if (state.chirps.some(c => c.from === t.id && c.hole === hole)) throw new Oops(409, 'You already chirped for that hole. One chirp per birdie.');
-    const amt = Number(b.amount);
-    const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole, strokes: t.scores[hole - 1], kind: 'fireball', photo: false, amount: amt > 0 && amt <= 500 ? Math.round(amt) : 0, at: Date.now() };
+    const earned = Math.min(MAX_TEAM_CHIRPS, birdies(t)), used = state.chirps.filter(c => c.from === t.id).length;
+    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has used both of its chirps.');
+    if (used >= earned) throw new Oops(409, earned ? 'You have used the chirp you earned. Your next birdie earns the second one.' : 'Chirps are earned with your first two birdies.');
+    const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole: holeOf(to), at: Date.now(), done: false };
     state.chirps.push(c);
     if (state.chirps.length > MAX_CHIRPS) { const old = new Set(state.chirps.slice(0, state.chirps.length - MAX_CHIRPS).map(x => x.id)); dropChirps(x => !old.has(x.id)); }
-    changed(); return { ok: true, id: c.id };
+    changed(); return { ok: true, id: c.id, hole: c.hole };
+  },
+  // The cart person (signed in with her cell number) or the host marks an order delivered.
+  '/api/cart/done'(b, req) {
+    if (!isCart(cleanPhone(b.phone))) requireHost(req);
+    const c = state.chirps.find(x => x.id === b.id); if (!c) throw new Oops(404, 'That order is no longer on the list.');
+    c.done = b.done !== false; c.doneAt = c.done ? Date.now() : null; changed(); return { ok: true };
+  },
+  '/api/host/cart'(b, req) {
+    requireHost(req);
+    if (b.phone && !cleanPhone(b.phone)) throw new Oops(400, 'Her cell number needs 10 digits.');
+    if (b.venmo && !cleanVenmo(b.venmo)) throw new Oops(400, 'That Venmo username does not look right. Use the name after the @.');
+    if (b.price !== '' && b.price != null && !(Number(b.price) >= 0 && Number(b.price) <= 1000)) throw new Oops(400, 'Enter the price as a dollar amount, like 20.');
+    const ph = cleanPhone(b.phone);
+    if (ph && teamOfPhone(ph)) throw new Oops(409, 'That cell number is already on a team. The cart needs its own number.');
+    state.cart = cleanCart(b); changed(); return { ok: true };
   },
   '/api/host/chirp/remove'(b, req) { requireHost(req); dropChirps(c => c.id !== b.id); changed(); return { ok: true }; },
   '/api/host/chirps/clear'(b, req) { requireHost(req); dropChirps(() => false); changed(); return { ok: true }; },
