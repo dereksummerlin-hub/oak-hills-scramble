@@ -221,7 +221,15 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .vs{text-align:center;font-family:var(--display);font-size:20px;font-weight:600;color:var(--muted);letter-spacing:.1em}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--green)}
-.toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:608px;margin:0 auto;background:var(--ink);color:var(--surface);padding:12px 14px;border-radius:8px;font-weight:500;font-size:15px;text-align:center}
+.sheet{position:fixed;inset:0;background:rgba(8,18,12,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:10px}
+.sheet-card{background:var(--surface);color:var(--ink);border-radius:14px;padding:16px;width:100%;max-width:520px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.sheet-card h2{font-size:26px}
+.sheet-card img{width:100%;max-height:50vh;object-fit:contain;border-radius:10px;background:#000}
+.pickteam{display:flex;flex-direction:column;gap:6px}
+.amts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chirprow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
+.chirprow img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none}
+.toast{position:fixed;z-index:30;left:16px;right:16px;bottom:16px;max-width:608px;margin:0 auto;background:var(--ink);color:var(--surface);padding:12px 14px;border-radius:8px;font-weight:500;font-size:15px;text-align:center}
 .hostteam{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .hostteam div{min-width:0}
 .hostteam strong{display:block;overflow-wrap:anywhere}
@@ -435,12 +443,14 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
       <p class="muted">You can post or fix any team's scores from the Score tab. Cell numbers are only shown here.</p>
       <div id="hostTeams"></div>
       <button class="btn ghost" type="button" id="resetBtn">Clear all scores</button>
+      <button class="btn ghost" type="button" id="chirpClear">Delete all chirps and selfies</button>
     </div>
     <button class="linkbtn" type="button" id="hostOut">Sign out of host</button>
     </div>
   </section>
   <button class="linkbtn" type="button" id="hostLink" style="align-self:center">Host sign-in</button>
 </main>
+<div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog" aria-modal="true" aria-label="Chirp"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script>
@@ -457,7 +467,7 @@ var YARDS={
   "Green":[287,247,92,253,108,264,237,432,425,502,347,466,138,356,178,315,312,262]
 };
 var MINUS="−";
-var S={fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
+var S={chirps:[],fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
   tab:"board",tee:"White",courseHole:null,gpsOn:false,gps:null,gpsErr:"",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
 var $=function(id){return document.getElementById(id);};
 
@@ -654,10 +664,13 @@ function renderJoin(){
       el("div",{class:"teamline"},el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
         el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+(t.members===1?"1 phone":t.members+" phones")+" on this team"}))),
       el("label",{for:"pl0",text:"Your four players"}),slots,
+      el("div",{class:"field"},el("label",{for:"tvenmo",text:"Team Venmo (optional)"}),
+        el("input",{id:"tvenmo",type:"text",autocomplete:"off",autocapitalize:"off",placeholder:"@username",value:t.venmo?"@"+t.venmo:""}),
+        el("span",{class:"muted",text:"Lets other teams send you Fireball money when they chirp you. Other teams can see it."})),
       el("button",{type:"button",class:"btn ghost",onclick:function(){
         var names=[0,1,2,3].map(function(i){return $("pl"+i).value.trim();});
-        api("/api/team/players",{phone:S.me.phone,players:names}).then(function(){document.activeElement&&document.activeElement.blur();toast("Players saved");renderAll();},failed);
-      }},"Save players"),
+        api("/api/team/players",{phone:S.me.phone,players:names,venmo:$("tvenmo").value.trim()}).then(function(){document.activeElement&&document.activeElement.blur();toast("Team saved");renderAll();},failed);
+      }},"Save team"),
       el("p",{class:"muted",text:"Teammates can join too: they enter their own cell number, then pick "+String(t.name||"your team")+" from the list."}),
       el("button",{type:"button",class:"btn",onclick:function(){S.tab="team";renderAll();window.scrollTo(0,0);}},"Open my scorecard"),
       el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();}},"Use a different number"));
@@ -701,6 +714,7 @@ function renderScore(t){
       el("button",{type:"button",class:"btn",disabled:busy||(saved===S.strokes),onclick:function(){saveHole(t,h,S.strokes);}},
         busy?"Saving":saved===S.strokes?"Posted":saved?"Update hole "+h:"Post hole "+h),
       saved?el("button",{type:"button",class:"btn ghost",disabled:busy,onclick:function(){saveHole(t,h,null);}},"Clear"):null)));
+  var cp=chirpPanel(t);if(cp)sb.append(cp);
   if(!S.host)sb.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.tab="join";renderAll();}},"Not your team? Change it in Join"));
 }
 function saveHole(t,h,v){
@@ -712,7 +726,8 @@ function saveHole(t,h,v){
     var cur=teamById(t.id)||t,sc=(cur.scores||[]).slice();sc[h-1]=v;
     var merged={id:cur.id,name:cur.name,scores:sc};
     cur.scores=sc;
-    if(v){var nx=nextOpen(merged,h);pickHole(merged,nx||h);toast("Hole "+h+" posted: "+v+" ("+nameOf(v,PAR[h-1])+")");}
+    if(v){var nx=nextOpen(merged,h);pickHole(merged,nx||h);toast("Hole "+h+" posted: "+v+" ("+nameOf(v,PAR[h-1])+")");
+      if(!S.host&&!DEMO&&v<PAR[h-1]&&!S.chirps.some(function(c){return c.from===t.id&&c.hole===h;}))setTimeout(function(){startChirp(merged,h);},400);}
     else {pickHole(merged,h);toast("Hole "+h+" cleared");}
     renderAll();
   },function(e){
@@ -890,6 +905,108 @@ function renderTeams(){
   });
 }
 
+/* ---------- chirps: after a birdie, taunt another team with a selfie or send Fireball money ---------- */
+var chirpQ=[],chirpSeen={};
+try{chirpSeen=JSON.parse(localStorage.getItem("oakhills-chirps")||"{}")||{};}catch(e){}
+function feat(strokes,par){var d=strokes-par;return strokes===1?"a hole in one":d<=-3?"an albatross":d===-2?"an eagle":"a birdie";}
+function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
+function closeSheet(){$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
+function unchirped(t){
+  var out=[],h,v;
+  for(h=1;h<=18;h++){v=score(t,h);if(v&&v<PAR[h-1]&&!S.chirps.some(function(c){return c.from===t.id&&c.hole===h;}))out.push(h);}
+  return out;
+}
+function shrink(file){
+  return new Promise(function(res,rej){
+    var url=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){
+      var k=Math.min(1,900/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
+      c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.72));
+    };
+    im.onerror=function(){URL.revokeObjectURL(url);rej(new Error("That photo couldn't be opened. Try taking it again."));};
+    im.src=url;
+  });
+}
+function startChirp(t,h){
+  var v=score(t,h);if(!v||v>=PAR[h-1])return;
+  var others=S.teams.filter(function(x){return x.id!==t.id;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
+  if(!others.length)return;
+  openSheet(function(c){
+    var list=el("div",{class:"pickteam"});
+    others.forEach(function(x){list.append(el("button",{type:"button",class:"btn ghost",onclick:function(){chirpStep2(t,h,x);}},String(x.name||"Team")));});
+    c.append(el("p",{class:"muted",text:"That's "+feat(v,PAR[h-1])+" on hole "+h+"."}),el("h2",{text:"Who do you wanna chirp?"}),list,
+      el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Not this time"));
+  });
+}
+function chirpStep2(t,h,x){
+  var note="Fireball shots from "+String(t.name||"a team")+". Birdie on "+h+".";
+  function venmo(amount){return "https://venmo.com/"+encodeURIComponent(x.venmo)+"?txn=pay"+(amount?"&amount="+amount:"")+"&note="+encodeURIComponent(note);}
+  openSheet(function(c){
+    var err=el("p",{class:"err",hidden:true}),prev=el("div"),photo=null;
+    var file=el("input",{type:"file",accept:"image/*",capture:"user",id:"selfie",style:"display:none",onchange:function(e){
+      var f=e.target.files&&e.target.files[0];if(!f)return;err.hidden=true;
+      shrink(f).then(function(data){
+        photo=data;prev.textContent="";
+        prev.append(el("img",{src:data,alt:"Your selfie"}),
+          el("button",{type:"button",class:"btn",style:"margin-top:8px",onclick:function(ev){
+            ev.target.disabled=true;
+            api("/api/chirp",{phone:S.me.phone,to:x.id,hole:h,kind:"selfie",photo:photo}).then(function(){closeSheet();toast("Selfie sent to "+String(x.name||"them"));},
+              function(er){ev.target.disabled=false;err.hidden=false;err.textContent=er.message;});
+          }},"Send selfie to "+String(x.name||"them")));
+      },function(er){err.hidden=false;err.textContent=er.message;});
+    }});
+    c.append(el("h2",{text:"Chirp "+String(x.name||"Team")}),file,
+      el("button",{type:"button",class:"btn",onclick:function(){file.click();}},"Take a selfie to taunt them"),prev,err,
+      el("p",{class:"or",text:"or"}),el("label",{text:"Send Venmo for Fireball shots"}));
+    if(x.venmo){
+      var row=el("div",{class:"amts"});
+      [[10,"$10"],[20,"$20"],[0,"Other"]].forEach(function(a){
+        row.append(el("a",{class:"btn ghost",href:venmo(a[0]),target:"_blank",rel:"noopener",onclick:function(){
+          api("/api/chirp",{phone:S.me.phone,to:x.id,hole:h,kind:"fireball",amount:a[0]}).then(function(){closeSheet();toast("Chirp sent. Finish the payment in Venmo.");},function(er){toast(er.message);});
+        }},a[1]));
+      });
+      c.append(row,el("p",{class:"muted",text:"Opens Venmo to pay @"+x.venmo+". You confirm the payment there; the app never moves money."}));
+    } else c.append(el("p",{class:"muted",text:String(x.name||"That team")+" hasn't added a Venmo username, so it's selfie only for them."}));
+    c.append(el("button",{type:"button",class:"linkbtn",onclick:function(){startChirp(t,h);}},"Pick a different team"),
+      el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Not this time"));
+  });
+}
+function showChirp(c){
+  var from=teamById(c.from),nm=from?String(from.name||"A team"):"A team";
+  openSheet(function(card){
+    card.append(el("h2",{text:c.to===S.me.teamId?"You got chirped":"Chirp"}),
+      el("p",{text:nm+" made "+feat(c.strokes||PAR[c.hole-1]-1,PAR[c.hole-1])+" on hole "+c.hole+(c.to===S.me.teamId?" and thought of you.":".")}));
+    if(c.photo)card.append(el("img",{src:"/chirp/"+c.id+".jpg",alt:"Selfie from "+nm}));
+    if(c.kind==="fireball")card.append(el("p",{class:"callout",text:"They're sending "+(c.amount?"$"+c.amount+" ":"")+"by Venmo for Fireball shots. Check your Venmo."}));
+    card.append(el("button",{type:"button",class:"btn",onclick:closeSheet},"Got it"));
+  });
+}
+function showNextChirp(){if(!$("sheet").hidden||!chirpQ.length)return;showChirp(chirpQ.shift());}
+function gatherChirps(){
+  if(!S.me.teamId||DEMO)return;
+  var fresh=false,now=Date.now();
+  S.chirps.forEach(function(c){
+    if(c.to!==S.me.teamId||chirpSeen[c.id])return;
+    chirpSeen[c.id]=1;fresh=true;if(now-c.at<6*3600*1000)chirpQ.push(c);
+  });
+  if(fresh){try{localStorage.setItem("oakhills-chirps",JSON.stringify(chirpSeen));}catch(e){}}
+  showNextChirp();
+}
+function chirpPanel(t){
+  var box=el("div",{class:"card2"}),todo=unchirped(t),mine=S.chirps.filter(function(c){return c.to===t.id||c.from===t.id;}).slice(-4).reverse();
+  if(!todo.length&&!mine.length)return null;
+  box.append(el("h3",{text:"Chirps"}));
+  if(!S.host)todo.forEach(function(h){box.append(el("button",{type:"button",class:"btn ghost",onclick:function(){startChirp(t,h);}},"Chirp for your "+feat(score(t,h),PAR[h-1]).replace(/^an? /,"")+" on hole "+h));});
+  mine.forEach(function(c){
+    var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";
+    box.append(el("button",{type:"button",class:"chirprow",onclick:function(){showChirp(c);}},
+      c.photo?el("img",{src:"/chirp/"+c.id+".jpg",alt:""}):null,
+      el("span",null,(c.to===t.id?nm+" chirped you":"You chirped "+nm)+" · hole "+c.hole+(c.kind==="fireball"?" · Fireball":""))));
+  });
+  return box;
+}
+
 /* ---------- playoff ---------- */
 function renderPlayoff(){
   var box=$("playoffBox");
@@ -1006,6 +1123,8 @@ function renderHost(){
   });
   var rb=$("resetBtn");rb.textContent=S.armed==="__all"?"Tap again to clear every score":"Clear all scores";
   rb.className="btn "+(S.armed==="__all"?"danger":"ghost");rb.disabled=!S.teams.length||S.busy;
+  var cb=$("chirpClear");cb.textContent=S.armed==="__chirps"?"Tap again to delete every chirp":"Delete all chirps and selfies ("+S.chirps.length+")";
+  cb.className="btn "+(S.armed==="__chirps"?"danger":"ghost");cb.disabled=!S.chirps.length;
 }
 $("pinForm").addEventListener("submit",function(e){
   e.preventDefault();
@@ -1034,6 +1153,10 @@ $("hostAdd").addEventListener("submit",function(e){
     S.busy=false;$("haName").value="";$("haPhone").value="";toast(nm+" added");
   },function(x){S.busy=false;err.hidden=false;err.textContent=x.message;});
 });
+$("chirpClear").addEventListener("click",function(){
+  if(S.armed!=="__chirps"){S.armed="__chirps";renderHost();return;}
+  S.armed=null;api("/api/host/chirps/clear",{},true).then(function(){toast("Chirps deleted");},failed);
+});
 $("resetBtn").addEventListener("click",function(){
   if(S.armed!=="__all"){S.armed="__all";renderHost();return;}
   S.armed=null;
@@ -1049,10 +1172,10 @@ function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();rend
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
-  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.rev=st.rev;S.loaded=true;
+  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.rev=st.rev;S.loaded=true;
   if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
   if(S.me.phone&&!S.me.teamId)lookUpMe();
-  refreshHost();renderAll();
+  refreshHost();renderAll();gatherChirps();
 }
 function pull(){fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json();}).then(apply,function(){});}
 function listen(){

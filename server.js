@@ -19,8 +19,12 @@ for (const [url, file, type] of [['/logo.svg', 'logo.svg', 'image/svg+xml'], ['/
 }
 const MAX_TEAMS = 80;
 const MAX_PHONES = 8;
+const MAX_CHIRPS = 60;
+const PAR = [4, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 4, 4];
+const CHIRP_DIR = path.join(DATA_DIR, 'chirps');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(CHIRP_DIR, { recursive: true });
 function readPin() {
   if (process.env.HOST_PIN) return String(process.env.HOST_PIN).trim();
   try { return fs.readFileSync(PIN_FILE, 'utf8').trim(); } catch { return ''; }
@@ -28,19 +32,20 @@ function readPin() {
 const PIN = readPin();
 
 // ---------- data ----------
-let state = { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null } };
+let state = { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [] };
 try {
   const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   if (raw && Array.isArray(raw.teams)) {
     state.name = typeof raw.name === 'string' ? raw.name : '';
     state.rev = Number(raw.rev) || 0;
     state.fee = cleanFee(raw.fee || {});
+    if (Array.isArray(raw.chirps)) state.chirps = raw.chirps.filter(c => c && /^[0-9a-f]{16}$/.test(c.id) && state.teams.some(t => t.id === c.from) && state.teams.some(t => t.id === c.to)).slice(-MAX_CHIRPS);
     if (raw.playoff) state.playoff = { a: raw.playoff.a || null, b: raw.playoff.b || null, winner: raw.playoff.winner || null };
     state.teams = raw.teams.filter(t => t && typeof t.id === 'string').map(t => ({
       id: t.id, name: String(t.name || 'Team').slice(0, 30),
       phones: Array.isArray(t.phones) ? t.phones.filter(p => /^\d{10}$/.test(p)) : [],
       scores: Array.from({ length: 18 }, (_, i) => validStrokes(t.scores && t.scores[i]) ? t.scores[i] : null),
-      players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null,
+      players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null, venmo: cleanVenmo(t.venmo),
       created: Number(t.created) || Date.now(),
     }));
   }
@@ -77,7 +82,7 @@ function save() {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null })) };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps };
 }
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
@@ -98,6 +103,11 @@ function cleanPhone(v) {
 }
 // Up to four player names per team, in order; blanks are dropped.
 function cleanPlayers(v) { return (Array.isArray(v) ? v : []).map(cleanName).filter(Boolean).slice(0, 4); }
+function cleanVenmo(v) { const u = String(v == null ? '' : v).trim().replace(/^@/, ''); return /^[A-Za-z0-9_-]{5,30}$/.test(u) ? u : ''; }
+function dropChirps(keep) {
+  for (const c of state.chirps) if (!keep(c) && c.photo) fs.unlink(path.join(CHIRP_DIR, c.id + '.jpg'), () => {});
+  state.chirps = state.chirps.filter(keep);
+}
 function cleanFee(f) {
   const amount = Math.round(Number(f.amount) * 100) / 100;
   const venmo = String(f.venmo == null ? '' : f.venmo).trim().replace(/^@/, '');
@@ -152,7 +162,7 @@ const actions = {
     const name = cleanName(b.name); if (!name) throw new Oops(400, 'Give your team a name.');
     if (nameTaken(name)) throw new Oops(409, 'That name is taken. Join it from the list, or pick another name.');
     if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full. Ask the host for help.');
-    const t = { id: newId(), name, phones: [p], scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers([b.player]), paid: false, pick: null };
+    const t = { id: newId(), name, phones: [p], scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers([b.player]), paid: false, pick: null, venmo: '' };
     state.teams.push(t); changed(); return { teamId: t.id };
   },
   '/api/team/join'(b) {
@@ -189,8 +199,37 @@ const actions = {
   '/api/team/players'(b) {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'This number is not on a team. Join your team again.');
+    if (b.venmo != null) {
+      const raw = String(b.venmo).trim();
+      if (raw && !cleanVenmo(raw)) throw new Oops(400, 'That Venmo username does not look right. Use the name after the @.');
+      t.venmo = cleanVenmo(raw);
+    }
     t.players = cleanPlayers(b.players); changed(); return { ok: true };
   },
+  // A chirp: after a birdie or better, a team taunts another team with a selfie or sends Fireball money by Venmo.
+  '/api/chirp'(b) {
+    const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
+    if (!t) throw new Oops(403, 'Join a team first.');
+    const to = teamById(String(b.to || '')); if (!to || to.id === t.id) throw new Oops(400, 'Pick another team to chirp.');
+    const hole = b.hole; if (!Number.isInteger(hole) || hole < 1 || hole > 18) throw new Oops(400, 'Pick a hole from 1 to 18.');
+    if (!(t.scores[hole - 1] && t.scores[hole - 1] < PAR[hole - 1])) throw new Oops(409, 'Chirps are earned with a birdie or better on that hole.');
+    if (state.chirps.some(c => c.from === t.id && c.hole === hole)) throw new Oops(409, 'You already chirped for that hole. One chirp per birdie.');
+    const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole, strokes: t.scores[hole - 1], kind: b.kind === 'fireball' ? 'fireball' : 'selfie', photo: false, at: Date.now() };
+    if (c.kind === 'selfie') {
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.photo || ''));
+      if (!m) throw new Oops(400, 'Take a selfie first.');
+      const buf = Buffer.from(m[1], 'base64');
+      if (buf.length < 500 || buf.length > 450000 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new Oops(400, 'That photo could not be used. Try taking it again.');
+      fs.writeFileSync(path.join(CHIRP_DIR, c.id + '.jpg'), buf); c.photo = true;
+    } else {
+      const amt = Number(b.amount); c.amount = amt > 0 && amt <= 500 ? Math.round(amt) : 0;
+    }
+    state.chirps.push(c);
+    if (state.chirps.length > MAX_CHIRPS) { const old = new Set(state.chirps.slice(0, state.chirps.length - MAX_CHIRPS).map(x => x.id)); dropChirps(x => !old.has(x.id)); }
+    changed(); return { ok: true, id: c.id };
+  },
+  '/api/host/chirp/remove'(b, req) { requireHost(req); dropChirps(c => c.id !== b.id); changed(); return { ok: true }; },
+  '/api/host/chirps/clear'(b, req) { requireHost(req); dropChirps(() => false); changed(); return { ok: true }; },
   '/api/host/players'(b, req) {
     requireHost(req);
     const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
@@ -217,12 +256,12 @@ const actions = {
     if (state.teams.length >= MAX_TEAMS) throw new Oops(409, 'The board is full.');
     let phones = [];
     if (b.phone) { const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'That cell number needs 10 digits, or leave it blank.'); if (teamOfPhone(p)) throw new Oops(409, 'That cell number is already on another team.'); phones = [p]; }
-    state.teams.push({ id: newId(), name, phones, scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers(b.players), paid: false, pick: null }); changed();
+    state.teams.push({ id: newId(), name, phones, scores: Array(18).fill(null), created: Date.now(), players: cleanPlayers(b.players), paid: false, pick: null, venmo: '' }); changed();
     return { ok: true, teams: hostTeams() };
   },
   '/api/host/remove'(b, req) {
     requireHost(req);
-    const i = state.teams.findIndex(t => t.id === b.teamId); if (i >= 0) { state.teams.splice(i, 1); changed(); }
+    const i = state.teams.findIndex(t => t.id === b.teamId); if (i >= 0) { state.teams.splice(i, 1); dropChirps(c => c.from !== b.teamId && c.to !== b.teamId); changed(); }
     return { ok: true, teams: hostTeams() };
   },
   '/api/host/score'(b, req) {
@@ -236,7 +275,7 @@ const actions = {
 // ---------- http ----------
 const SECURITY = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
-  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 function send(res, status, body, headers) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
@@ -248,6 +287,11 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (url === '/' || url === '/index.html') return send(res, 200, req.method === 'HEAD' ? '' : PAGE, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
     if (FILES[url]) return send(res, 200, req.method === 'HEAD' ? '' : FILES[url].body, { 'content-type': FILES[url].type, 'cache-control': 'public, max-age=3600' });
+    const cm = /^\/chirp\/([0-9a-f]{16})\.jpg$/.exec(url);
+    if (cm) {
+      if (!state.chirps.some(c => c.id === cm[1] && c.photo)) return send(res, 404, { error: 'Not found.' });
+      return fs.readFile(path.join(CHIRP_DIR, cm[1] + '.jpg'), (err, buf) => err ? send(res, 404, { error: 'Not found.' }) : send(res, 200, req.method === 'HEAD' ? '' : buf, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' }));
+    }
     if (url === '/api/health') return send(res, 200, { ok: true });
     if (url === '/api/state') return send(res, 200, publicState());
     if (url === '/api/events') {
@@ -261,8 +305,8 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'POST' || !actions[url]) return send(res, 404, { error: 'Not found.' });
   if (!/^application\/json/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { error: 'Send JSON.' });
   if (limited(hits, ipOf(req), 600, 60000)) return send(res, 429, { error: 'Slow down a moment, then try again.' });
-  let size = 0; const parts = [];
-  req.on('data', c => { size += c.length; if (size > 4096) { send(res, 413, { error: 'Too much data.' }); req.destroy(); } else parts.push(c); });
+  let size = 0; const parts = [], cap = url === '/api/chirp' ? 700000 : 4096;
+  req.on('data', c => { size += c.length; if (size > cap) { send(res, 413, { error: 'Too much data.' }); req.destroy(); } else parts.push(c); });
   req.on('end', () => {
     if (res.writableEnded) return;
     try {
