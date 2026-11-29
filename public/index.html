@@ -93,7 +93,18 @@ table.sc{width:100%;min-width:300px;border-collapse:collapse;table-layout:fixed;
 .sc .tot{font-weight:700;background:var(--green-soft)}
 .sc .hc{color:var(--muted);font-size:12px}
 .sc th.sel{background:var(--under);border-color:var(--under)}
-.sc td.pick{padding:0;height:40px}
+.sc td.pick{padding:0;height:40px;position:relative}
+.cm{position:absolute;top:1px;right:1px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--under);color:#fff;font-size:9px;font-weight:700;line-height:14px;text-align:center;font-style:normal;pointer-events:none}
+.thread{display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow:auto}
+.cmt{background:var(--bg);border-radius:10px;padding:8px 10px}
+.cmt b{font-weight:600}
+.cmt small{color:var(--muted);font-size:12px;margin-left:6px}
+.cmt p{margin-top:2px;overflow-wrap:anywhere}
+.cmt.mine{background:var(--green-soft)}
+.cmrow{display:flex;gap:6px}
+.cmrow input{flex:1;min-width:0}
+.cmrow .btn{width:auto;height:50px}
+.brow .name em{display:block;font-style:normal;font-weight:500;font-size:12px;color:var(--under)}
 .sc td.pick button{width:100%;height:40px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;font:inherit;font-weight:600;color:inherit}
 .sc td.pick.sel{box-shadow:inset 0 0 0 2.5px var(--under)}
 .card2{display:flex;flex-direction:column;gap:8px}
@@ -489,7 +500,7 @@ var YARDS={
   "Green":[287,247,92,253,108,264,237,432,425,502,347,466,138,356,178,315,312,262]
 };
 var MINUS="−";
-var S={cart:{},chirps:[],fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
+var S={comments:[],thread:null,cart:{},chirps:[],fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
   tab:"board",tee:"White",courseHole:null,gpsOn:false,gps:null,gpsErr:"",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
 var $=function(id){return document.getElementById(id);};
 
@@ -538,7 +549,7 @@ function remember(){try{localStorage.setItem(DEMO?"oakhills-demo":"oakhills-me",
 function recall(){try{var m=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo":"oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);if(YARDS[m.tee])S.tee=m.tee;S.gpsOn=!!m.gpsOn;}}catch(e){}}
 
 var toastT=null;
-function toast(msg){var t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
+function toast(msg){var t=$("toast");t.onclick=null;t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},3500);}
 var RETRY={"/api/team/players":1,"/api/score":1,"/api/host/score":1,"/api/pick":1,"/api/me":1};
 function api(path,body,asHost,again){
   var h={"content-type":"application/json"};if(asHost)h["x-host-pin"]=S.pin||"";if(DEMO)h["x-board"]="demo";
@@ -575,8 +586,9 @@ function nine(t,start,label,o){
     cr.append(el("td",{class:"hc",text:HCP[h-1]}));
     if(!t)return;
     v=score(t,h);if(v)st+=v;
+    var nc=o.cm?o.cm(h):0;
     if(o.pick)xr.append(el("td",{class:"pick"+(on?" sel":"")},el("button",{type:"button","aria-pressed":on?"true":"false",
-      "aria-label":"Hole "+h+(v?", scored "+v:", not scored"),onclick:function(){o.pick(h);}},v?mark(v,PAR[h-1]):"·")));
+      "aria-label":"Hole "+h+(v?", scored "+v:", not scored")+(nc?", "+nc+(nc===1?" comment":" comments"):""),onclick:function(){o.pick(h);}},v?mark(v,PAR[h-1]):"\u00b7",nc?el("i",{class:"cm",text:nc}):null)));
     else xr.append(el("td",null,mark(v,PAR[h-1])));
   })(h);
   hr.append(el("th",{text:label}));pr.append(el("td",{class:"tot",text:pt}));cr.append(el("td",{class:"tot"}));
@@ -619,14 +631,18 @@ function renderBoard(){
   }
   ranked().forEach(function(r){
     var t=r.t,s=r.s,open=S.open===t.id,mine=t.id===S.me.teamId&&!S.host;
-    var name=el("span",{class:"name"},String(t.name||"Team"),mine?el("small",{text:"Your team"}):null);
+    var ncm=cmCount(t.id,0);
+    var name=el("span",{class:"name"},String(t.name||"Team"),mine?el("small",{text:"Your team"}):null,ncm?el("em",{text:ncm+(ncm===1?" comment":" comments")}):null);
     b.append(el("button",{class:"brow",type:"button","aria-expanded":open?"true":"false",
       onclick:function(){S.open=open?null:t.id;renderBoard();}},
       el("span",{class:"pos",text:r.pos}),name,
       el("span",{class:"num topar"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS}),
       el("span",{class:"num",text:s.thru===18?"F":(s.thru||MINUS)}),
       el("span",{class:"num",text:s.thru?s.strokes:MINUS})));
-    if(open)b.append(el("div",{class:"detail"},nine(t,1,"Out"),nine(t,10,"In")));
+    if(open){
+      var co={cm:function(h){return cmCount(t.id,h);},pick:function(h){openThread(t.id,h);}};
+      b.append(el("div",{class:"detail"},nine(t,1,"Out",co),nine(t,10,"In",co),el("p",{class:"muted",text:"Tap a hole to read or leave a comment."})));
+    }
   });
 }
 
@@ -710,7 +726,7 @@ function renderScore(t){
     el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
       el("div",{class:"muted",text:s.thru===18?"Round complete · "+s.strokes+" strokes":s.thru?"Thru "+s.thru+" · "+s.strokes+" strokes":"No holes posted yet"})),
     el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})));
-  var opts={hcp:true,sel:h,pick:function(n){pickHole(t,n);renderTeam();}};
+  var opts={hcp:true,sel:h,pick:function(n){pickHole(t,n);renderTeam();},cm:function(n){return cmCount(t.id,n);}};
   sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts)));
   var busy=S.busy;
   sb.append(el("div",{class:"entry"},
@@ -723,6 +739,11 @@ function renderScore(t){
       el("button",{type:"button",class:"btn",disabled:busy||(saved===S.strokes),onclick:function(){saveHole(t,h,S.strokes);}},
         busy?"Saving":saved===S.strokes?"Posted":saved?"Update hole "+h:"Post hole "+h),
       saved?el("button",{type:"button",class:"btn ghost",disabled:busy,onclick:function(){saveHole(t,h,null);}},"Clear"):null)));
+  var nh=cmCount(t.id,h),allc=S.comments.filter(function(c){return c.team===t.id;}).slice(-3).reverse();
+  var cbox=el("div",{class:"card2"},el("h3",{text:"Comments"}),
+    el("button",{type:"button",class:"btn ghost",onclick:function(){openThread(t.id,h);}},nh?"Hole "+h+": "+nh+(nh===1?" comment":" comments"):"Comment on hole "+h));
+  allc.forEach(function(c){cbox.append(el("button",{type:"button",class:"chirprow",onclick:function(){openThread(t.id,c.hole);}},el("span",null,c.by+" on hole "+c.hole+": "+c.text)));});
+  sb.append(cbox);
   var cp=chirpPanel(t);if(cp)sb.append(cp);
   if(!S.host)sb.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.tab="join";renderAll();}},"Not your team? Change it in Join"));
 }
@@ -983,7 +1004,7 @@ function renderTeams(){
 var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps")||"{}")||{};}catch(e){}
 function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
-function closeSheet(){$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
+function closeSheet(){S.thread=null;$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
 function birdieCount(t){var n=0,h,v;for(h=1;h<=18;h++){v=score(t,h);if(v&&v<PAR[h-1])n++;}return n;}
 function chirpsUsed(t){return S.chirps.filter(function(c){return c.from===t.id;}).length;}
 var CHIRPS=1; // per team, all day
@@ -1066,6 +1087,62 @@ function chirpPanel(t){
   });
   return box;
 }
+/* ---------- comments: a thread on any team's hole, open to read by everyone ---------- */
+function cmCount(teamId,hole){var n=0;S.comments.forEach(function(c){if(c.team===teamId&&(!hole||c.hole===hole))n++;});return n;}
+function openThread(teamId,hole){
+  var t=teamById(teamId);if(!t)return;
+  S.thread={team:teamId,hole:hole};
+  var v=score(t,hole),can=!!(S.me.teamId||S.host);
+  openSheet(function(c){
+    c.append(el("p",{class:"muted",text:"Hole "+hole+" · Par "+PAR[hole-1]+(v?" · scored "+v+" ("+nameOf(v,PAR[hole-1])+")":" · not played yet")}),
+      el("h2",{text:String(t.name||"Team")}),el("div",{class:"thread",id:"cmList"}));
+    if(can){
+      var err=el("p",{class:"err",hidden:true});
+      function send(){
+        var inp=$("cmText"),txt=inp.value.trim();if(!txt)return;
+        $("cmSend").disabled=true;
+        api("/api/comment",{phone:S.me.phone,teamId:teamId,hole:hole,text:txt},!S.me.teamId&&S.host).then(function(){inp.value="";$("cmSend").disabled=false;err.hidden=true;},
+          function(e){$("cmSend").disabled=false;err.hidden=false;err.textContent=e.message;});
+      }
+      c.append(el("div",{class:"cmrow"},
+        el("input",{id:"cmText",type:"text",maxlength:"200",autocomplete:"off","aria-label":"Your comment",placeholder:"Say something",onkeydown:function(e){if(e.key==="Enter"){e.preventDefault();send();}}}),
+        el("button",{type:"button",class:"btn",id:"cmSend",onclick:send},"Send")),err);
+    } else c.append(el("p",{class:"muted",text:"Join a team to leave a comment."}),
+      el("button",{type:"button",class:"btn ghost",onclick:function(){closeSheet();S.tab="join";renderAll();}},"Join"));
+    c.append(el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Close"));
+  });
+  fillThread();
+}
+function fillThread(){
+  var th=S.thread,list=$("cmList");if(!th||!list)return;
+  var rows=S.comments.filter(function(c){return c.team===th.team&&c.hole===th.hole;}),stick=list.scrollTop+list.clientHeight>=list.scrollHeight-30;
+  list.textContent="";
+  if(!rows.length)list.append(el("p",{class:"muted",text:"No comments on this hole yet."}));
+  rows.forEach(function(c){
+    list.append(el("div",{class:"cmt"+(c.from&&c.from===S.me.teamId?" mine":"")},
+      el("b",{text:c.by}),el("small",{text:ago(c.at)}),
+      S.host?el("button",{type:"button",class:"linkbtn",style:"float:right;padding:0",onclick:function(){api("/api/host/comment/remove",{id:c.id},true).then(function(){},failed);}},"Remove"):null,
+      el("p",{text:c.text})));
+  });
+  if(stick)list.scrollTop=list.scrollHeight;
+}
+// tell a team when someone else comments on its card
+function gatherComments(){
+  if(!S.me.teamId)return;
+  var fresh=[],now=Date.now();
+  S.comments.forEach(function(c){
+    if(c.team!==S.me.teamId||c.from===S.me.teamId||chirpSeen["c"+c.id])return;
+    chirpSeen["c"+c.id]=1;if(now-c.at<6*3600*1000)fresh.push(c);
+  });
+  if(!fresh.length)return;
+  try{localStorage.setItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps",JSON.stringify(chirpSeen));}catch(e){}
+  var last=fresh[fresh.length-1],open=S.thread&&S.thread.team===last.team&&S.thread.hole===last.hole;
+  if(open)return;
+  var t=$("toast");toast(fresh.length===1?last.by+" commented on your hole "+last.hole+". Tap to read.":fresh.length+" new comments on your card. Tap to read.");
+  t.onclick=function(){t.hidden=true;t.onclick=null;openThread(last.team,last.hole);};
+  try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}
+}
+
 /* ---------- cart: the beer cart's live list of Fireball orders ---------- */
 function ago(ms){var m=Math.max(0,Math.round((Date.now()-ms)/60000));return m<1?"just now":m<60?m+" min ago":Math.floor(m/60)+" hr "+(m%60)+" min ago";}
 function renderCart(){
@@ -1268,11 +1345,11 @@ function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();rend
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
-  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.rev=st.rev;S.loaded=true;
+  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.comments=st.comments||[];S.rev=st.rev;S.loaded=true;
   if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
   if(S.me.phone&&!S.me.teamId)lookUpMe();
   if(isCartMe()&&!S.cartLanded){S.cartLanded=true;if(S.tab==="board")S.tab="cart";} // the cart's phone opens on her orders
-  refreshHost();renderAll();gatherChirps();
+  refreshHost();renderAll();gatherChirps();gatherComments();if(S.thread)fillThread();
 }
 function pull(){fetch("/api/state"+Q,{cache:"no-store"}).then(function(r){return r.json();}).then(apply,function(){});}
 function listen(){

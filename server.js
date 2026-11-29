@@ -20,6 +20,7 @@ for (const [url, file, type] of [['/logo.svg', 'logo.svg', 'image/svg+xml'], ['/
 const MAX_TEAMS = 80;
 const MAX_PHONES = 8;
 const MAX_CHIRPS = 60;
+const MAX_COMMENTS = 250;
 const PAR = [4, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 4, 4];
 const CHIRP_DIR = path.join(DATA_DIR, 'chirps');
 
@@ -35,7 +36,7 @@ const PIN = readPin();
 // Two boards share this server: the real tournament, and a demo sandbox with made-up teams that anyone can play with.
 // `state` always points at the board the current request is for (see use()).
 let state = null;
-function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], cart: { name: '', phone: '', venmo: '', price: 0 } }; }
+function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], comments: [], cart: { name: '', phone: '', venmo: '', price: 0 } }; }
 function load(file) {
   state = blank();
   try {
@@ -53,6 +54,8 @@ function load(file) {
         players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null, venmo: cleanVenmo(t.venmo),
         created: Number(t.created) || Date.now(),
       }));
+      if (Array.isArray(raw.comments)) state.comments = raw.comments.filter(c => c && typeof c.id === 'string' && state.teams.some(t => t.id === c.team) && Number.isInteger(c.hole) && c.hole >= 1 && c.hole <= 18)
+        .map(c => ({ id: c.id, team: c.team, hole: c.hole, from: typeof c.from === 'string' ? c.from : null, by: cleanName(c.by) || 'Someone', text: cleanText(c.text), at: Number(c.at) || 0 })).filter(c => c.text).slice(-MAX_COMMENTS);
       // chirps are read after the teams, so ones naming a team that no longer exists can be dropped
       if (Array.isArray(raw.chirps)) state.chirps = raw.chirps.map(c => ({ id: c.id, from: c.from, to: c.to, hole: Number(c.hole) || 0, at: Number(c.at) || 0, done: c.done === true, doneAt: c.doneAt || null })).filter(c => c && /^[0-9a-f]{16}$/.test(c.id) && state.teams.some(t => t.id === c.from) && state.teams.some(t => t.id === c.to)).slice(-MAX_CHIRPS);
     }
@@ -95,6 +98,11 @@ function seedDemo() {
   st.fee = { amount: 100, per: 'player', venmo: '' };
   const picks = ['demo1', 'demo2', 'demo1', 'demo1', 'demo2', 'demo1'];
   st.teams.forEach((t, i) => { t.pick = picks[i]; });
+  st.comments = [
+    { id: 'democ1', team: 'demo1', hole: 8, from: 'demo2', by: 'Dan Lane', text: 'Two eagles on 8? Who is keeping this card?', at: Date.now() - 40 * 60000 },
+    { id: 'democ2', team: 'demo1', hole: 8, from: 'demo1', by: "Fleetwood's Dad", text: 'Count them and weep.', at: Date.now() - 38 * 60000 },
+    { id: 'democ3', team: 'demo3', hole: 18, from: 'demo4', by: 'The Mulligans', text: 'Birdie to finish. Respect.', at: Date.now() - 12 * 60000 },
+  ];
   st.chirps = [{ id: '00000000000000d1', from: 'demo1', to: 'demo3', hole: 17, at: Date.now() - 9 * 60000, done: false, doneAt: null }];
   return st;
 }
@@ -117,7 +125,7 @@ function save(b = cur) {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart, comments: state.comments };
 }
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
@@ -160,6 +168,7 @@ function cleanFee(f) {
   const venmo = String(f.venmo == null ? '' : f.venmo).trim().replace(/^@/, '');
   return { amount: amount > 0 && amount <= 10000 ? amount : 0, per: f.per === 'team' ? 'team' : 'player', venmo: /^[A-Za-z0-9_-]{5,30}$/.test(venmo) ? venmo : '' };
 }
+function cleanText(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); }
 function cleanName(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30); }
 function teamOfPhone(p) { return state.teams.find(t => t.phones.includes(p)) || null; }
 function teamById(id) { return state.teams.find(t => t.id === id) || null; }
@@ -260,6 +269,23 @@ const actions = {
     t.players = cleanPlayers(b.players); changed(); return { ok: true };
   },
   // A chirp: after a birdie or better, a team calls out another team and can send Fireball money by Venmo.
+  // Comments: anyone on a team can comment on any team's hole; everyone can read the thread.
+  '/api/comment'(b, req) {
+    const p = cleanPhone(b.phone), me = p && teamOfPhone(p);
+    let by, from = null;
+    if (me) { by = me.name; from = me.id; }
+    else if (!req.headers['x-host-pin']) throw new Oops(403, 'Join a team to leave a comment.');
+    else { requireHost(req); by = 'Host'; }
+    const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
+    const hole = b.hole; if (!Number.isInteger(hole) || hole < 1 || hole > 18) throw new Oops(400, 'Pick a hole from 1 to 18.');
+    const text = cleanText(b.text); if (!text) throw new Oops(400, 'Write something first.');
+    const last = state.comments[state.comments.length - 1];
+    if (last && last.from === from && last.team === t.id && last.hole === hole && last.text === text) return { ok: true, id: last.id }; // a double tap
+    const c = { id: crypto.randomBytes(6).toString('hex'), team: t.id, hole, from, by, text, at: Date.now() };
+    state.comments.push(c); if (state.comments.length > MAX_COMMENTS) state.comments = state.comments.slice(-MAX_COMMENTS);
+    changed(); return { ok: true, id: c.id };
+  },
+  '/api/host/comment/remove'(b, req) { requireHost(req); state.comments = state.comments.filter(c => c.id !== b.id); changed(); return { ok: true }; },
   '/api/chirp'(b) {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first.');
@@ -320,7 +346,7 @@ const actions = {
   },
   '/api/host/remove'(b, req) {
     requireHost(req);
-    const i = state.teams.findIndex(t => t.id === b.teamId); if (i >= 0) { state.teams.splice(i, 1); dropChirps(c => c.from !== b.teamId && c.to !== b.teamId); changed(); }
+    const i = state.teams.findIndex(t => t.id === b.teamId); if (i >= 0) { state.teams.splice(i, 1); dropChirps(c => c.from !== b.teamId && c.to !== b.teamId); state.comments = state.comments.filter(c => c.team !== b.teamId); changed(); }
     return { ok: true, teams: hostTeams() };
   },
   '/api/host/score'(b, req) {
@@ -328,7 +354,7 @@ const actions = {
     const t = teamById(String(b.teamId || '')); if (!t) throw new Oops(404, 'That team is no longer on the board.');
     setScore(t, b.hole, b.strokes === null ? null : b.strokes); return { ok: true };
   },
-  '/api/host/clear'(b, req) { requireHost(req); for (const t of state.teams) t.scores = Array(18).fill(null); changed(); return { ok: true }; },
+  '/api/host/clear'(b, req) { requireHost(req); for (const t of state.teams) t.scores = Array(18).fill(null); state.comments = []; changed(); return { ok: true }; },
 };
 
 // ---------- http ----------
