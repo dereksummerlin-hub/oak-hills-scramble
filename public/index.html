@@ -487,12 +487,17 @@ function demoState(){
     ["d6","Grip It & Sip It",["Al","Bo","Cy","Dex"],[10,-3,-9,-14],"d1"]
   ];
   return {name:"",rev:1,fee:{amount:0,per:"player",venmo:""},playoff:{a:"d1",b:"d2",winner:null,final:true,finished:6,playing:0,tiebreak:false,deadHeat:false},
+    chirps:[{id:"demo1",from:"d1",to:"d3",hole:17,strokes:3,kind:"fireball",amount:20,photo:false,at:Date.now()}],
     teams:T.map(function(t){return {id:t[0],name:t[1],players:t[2],scores:card(t[3]),members:1,paid:true,pick:t[4]};})};
 }
 function demoApi(path,body){
   var d=S.demo,po=d.playoff,ok=true;
   if(path==="/api/pick"){d.teams.forEach(function(t){if(t.id===S.me.teamId)t.pick=body.teamId;});}
   else if(path==="/api/host/winner"){po.winner=body.teamId||null;}
+  else if(path==="/api/chirp"){
+    if(body.kind==="selfie")return Promise.reject(new Error("Selfies aren't uploaded in the demo, but this is where yours would send."));
+    d.chirps.push({id:"demo"+d.rev,from:S.me.teamId,to:body.to,hole:body.hole,strokes:PAR[body.hole-1]-1,kind:"fireball",amount:body.amount||0,photo:false,at:Date.now()});
+  }
   else if(path==="/api/host/check"||path==="/api/me"){return Promise.resolve({ok:true,teams:[],teamId:S.me.teamId});}
   else ok=false;
   if(!ok)return Promise.reject(new Error("This is a demo, so that isn't saved."));
@@ -997,7 +1002,7 @@ function chirpPanel(t){
   var box=el("div",{class:"card2"}),todo=unchirped(t),mine=S.chirps.filter(function(c){return c.to===t.id||c.from===t.id;}).slice(-4).reverse();
   if(!todo.length&&!mine.length)return null;
   box.append(el("h3",{text:"Chirps"}));
-  if(!S.host)todo.forEach(function(h){box.append(el("button",{type:"button",class:"btn ghost",onclick:function(){startChirp(t,h);}},"Chirp for your "+feat(score(t,h),PAR[h-1]).replace(/^an? /,"")+" on hole "+h));});
+  if(!S.host||DEMO)todo.forEach(function(h){box.append(el("button",{type:"button",class:"btn ghost",onclick:function(){startChirp(t,h);}},"Chirp for your "+feat(score(t,h),PAR[h-1]).replace(/^an? /,"")+" on hole "+h));});
   mine.forEach(function(c){
     var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";
     box.append(el("button",{type:"button",class:"chirprow",onclick:function(){showChirp(c);}},
