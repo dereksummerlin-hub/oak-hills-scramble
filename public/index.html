@@ -271,7 +271,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 </header>
 
 <main>
-  <div id="demoBar" class="notice" hidden>Demo board with made-up teams. Scores, teams and chirps you add here are saved here only, and the real tournament is not touched. You are on Turkey Boys and you are the host. <button type="button" class="btn small ghost" id="demoReset" style="margin-top:8px;display:block">Reset the demo</button></div>
+  <div id="demoBar" class="notice" hidden>Demo board with made-up teams. Scores, teams and chirps you add here are saved here only, and the real tournament is not touched. You are on Turkey Boys. <button type="button" class="btn small ghost" id="demoReset" style="margin-top:8px;display:block" hidden>Reset the demo</button></div>
   <section id="view-board">
     <div id="boardNotice" class="notice" hidden></div>
     <div id="board" class="board"></div>
@@ -279,10 +279,6 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 
   <section id="view-course" hidden>
     <div id="courseBox" class="card"></div>
-    <div class="card">
-      <h2>Course card</h2>
-      <div id="courseCard"></div>
-    </div>
     </section>
 
   <section id="view-join" hidden>
@@ -558,7 +554,7 @@ function api(path,body,asHost,again){
   });
 }
 function failed(e){
-  if(e&&e.status===401&&S.host&&!DEMO){S.host=false;S.pin=null;remember();renderAll();}
+  if(e&&e.status===401&&S.host){S.host=false;S.pin=null;remember();renderAll();}
   toast((e&&e.message)||"Something went wrong. Try again.");
 }
 
@@ -601,7 +597,7 @@ function renderHeader(){
   else if(S.loaded){dot.className="dot bad";txt.textContent="Reconnecting";}
   else {dot.className="dot";txt.textContent="Connecting to live scores";}
   document.body.classList.toggle("course-mode",S.tab==="course");
-  $("tab-host").hidden=!S.host;
+  $("tab-host").hidden=!S.host;$("demoReset").hidden=!S.host;
   $("tab-cart").hidden=!(S.host||isCartMe());if($("tab-cart").hidden&&S.tab==="cart")S.tab="board";
   var at=$("tab-"+S.tab);if(at&&at.scrollIntoView&&S.tabShown!==S.tab){S.tabShown=S.tab;try{at.scrollIntoView({inline:"center",block:"nearest"});}catch(e){}}
   $("tab-team").textContent=S.host?"Score":"My team";
@@ -716,9 +712,6 @@ function renderScore(t){
     el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})));
   var opts={hcp:true,sel:h,pick:function(n){pickHole(t,n);renderTeam();}};
   sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts)));
-  var key=el("div",{class:"key","aria-label":"Scorecard key"});
-  [["eagle","Eagle or better"],["birdie","Birdie"],["bogey","Bogey"],["dbl","Double or worse"]].forEach(function(k){key.append(el("span",null,el("i",{class:"mk "+k[0]}),k[1]));});
-  sb.append(key);
   var busy=S.busy;
   sb.append(el("div",{class:"entry"},
     el("div",{class:"hinfo"},el("strong",{text:"Hole "+h}),el("span",{text:"Par "+par+" · Hcp "+HCP[h-1]})),
@@ -1263,7 +1256,7 @@ $("demoBar").hidden=!DEMO;
 $("demoReset").addEventListener("click",function(){
   if(S.armed!=="__demo"){S.armed="__demo";this.textContent="Tap again to reset the demo";return;}
   S.armed=null;this.textContent="Reset the demo";
-  api("/api/demo/reset",{}).then(function(){S.me={phone:"2035550103",teamId:"demo3"};remember();toast("Demo reset");renderAll();},failed);
+  api("/api/demo/reset",{},true).then(function(){S.me={phone:"2035550103",teamId:"demo3"};remember();toast("Demo reset");renderAll();},failed);
 });
 $("hostLink").addEventListener("click",function(){S.tab="host";renderAll();window.scrollTo(0,0);});
 
@@ -1289,19 +1282,18 @@ function listen(){
   es.onmessage=function(m){S.live=true;try{apply(JSON.parse(m.data));}catch(e){}};
   es.onerror=function(){S.live=false;renderHeader();renderBoard();if(es.readyState===2)setTimeout(listen,5000);};
 }
-$("courseCard").append(nine(null,1,"Out"),el("div",{style:"height:8px"}),nine(null,10,"In"));
 recall();S.tab=S.me.teamId?"team":"board"; // visitors land on the leaderboard; nothing needs a sign-in to view
 window.addEventListener("hashchange",function(){var d=location.hash==="#demo"||location.hash==="#playoff-demo";if(d!==DEMO)location.reload();});
 if(DEMO){
-  // in the demo you are on Turkey Boys and you are also the host, so every screen can be tried
+  // in the demo you start on Turkey Boys; host controls need the host sign-in, same as the real board
   if(!S.me.phone)S.me={phone:"2035550103",teamId:"demo3"};
-  S.host=true;S.pin="demo";S.tab=location.hash==="#playoff-demo"?"playoff":"board";
+  S.tab=location.hash==="#playoff-demo"?"playoff":"board";
 }
 renderAll();pull();listen();
 setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
 var rsz=null;window.addEventListener("resize",function(){clearTimeout(rsz);rsz=setTimeout(function(){if(S.tab==="course")renderCourse();},150);});
 document.addEventListener("visibilitychange",function(){if(!document.hidden)pull();});
-if(S.pin&&!DEMO){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();},function(e){if(e.status===401){S.pin=null;remember();}});}
+if(S.pin){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();},function(e){if(e.status===401){S.pin=null;remember();}});}
 })();
 </script>
 </body>

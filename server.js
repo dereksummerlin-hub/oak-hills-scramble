@@ -180,7 +180,6 @@ function limited(map, key, max, windowMs) {
 setInterval(() => { const now = Date.now(); for (const m of [hits, pinFails]) for (const [k, e] of m) if (e.reset < now) m.delete(k); }, 60000).unref();
 
 function requireHost(req) {
-  if (cur.demo) return; // the demo board is a sandbox: host controls are open there
   if (!PIN) throw new Oops(403, 'Host sign-in is not set up on this server.');
   const ip = ipOf(req), e = pinFails.get(ip);
   if (e && e.reset > Date.now() && e.n >= 8) throw new Oops(429, 'Too many wrong PINs. Wait ten minutes and try again.');
@@ -200,8 +199,9 @@ function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, ph
 
 // ---------- actions ----------
 const actions = {
-  '/api/demo/reset'() {
+  '/api/demo/reset'(b, req) {
     if (!cur.demo) throw new Oops(404, 'Not found.');
+    requireHost(req);
     const rev = state.rev; cur.state = state = seedDemo(); state.rev = rev; changed(); return { ok: true };
   },
   '/api/me'(b) {
