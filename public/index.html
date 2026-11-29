@@ -1003,7 +1003,6 @@ function chirpSent(t,x,hole){
         "Pay "+cartName()+(cart.price?" · "+money(cart.price):"")+" on Venmo"));
     else if(cart.phone)c.append(el("p",{class:"callout",text:"Pay "+cartName()+(cart.price?" "+money(cart.price):"")+" on Venmo. Search for her by cell number: "+prettyPhone(cart.phone)+"."}));
     else c.append(el("p",{class:"callout",text:"No cart number is set up yet, so flag down the cart and settle up in person."}));
-    if(cart.phone)c.append(el("a",{class:"btn ghost",href:"sms:+1"+cart.phone+"?&body="+encodeURIComponent(note)},"Text "+cartName()+" too"));
     c.append(el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Done"));
   });
 }
