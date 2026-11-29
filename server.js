@@ -83,22 +83,41 @@ function tidyPlayoff() {
 }
 const DEMO_FILE = path.join(DATA_DIR, 'demo.json');
 // The demo starts as a finished six-team tournament so the leaderboard, playoff and chirps all have something to show.
+const DEMO_SEED = 3; // raise this to replace everyone's saved demo board with the new starting state below
 function seedDemo() {
+  // a card with a birdie on each listed hole (a hole listed twice is an eagle) and a bogey on each negative one
   const card = list => { const sc = PAR.slice(); for (const h of list) { if (h > 0) sc[h - 1] -= 1; else sc[-h - 1] += 1; } return sc; };
+  // n strokes under par (or over, when negative), spread over different holes for each team
+  const spread = (i, n) => Array.from({ length: Math.abs(n) }, (_, j) => (n < 0 ? -1 : 1) * (((i * 5 + j * 7) % 18) + 1));
   const T = [
     ["Fleetwood's Dad", ['Pete', 'Marcus', 'Ollie', 'Whit'], [1, 2, 4, 6, 8, 8, 10, 12, 14, 16, 17]],
     ['Dan Lane', ['Dan', 'Rory', 'Jake', 'Sully'], [1, 3, 4, 7, 8, 10, 10, 12, 13, 16, 18]],
     ['Turkey Boys', ['Pooter Bear', 'Big Ky', 'Cammo', 'Baby D'], [2, 6, 8, 10, 12, 14, 16, 18]],
-    ['The Mulligans', ['Ed', 'Vince', 'Ray', 'Hal'], [1, 8, 10, 12, 15, 17]],
-    ['Bogey Boys', ['Nick', 'Sal', 'Gus', 'Lou'], [8, 10, 12, -5, -15]],
-    ['Grip It & Sip It', ['Al', 'Bo', 'Cy', 'Dex'], [10, -3, -9, -14]],
+    ['The Mulligans', ['Ed', 'Vince', 'Ray', 'Hal'], 9],
+    ['Bogey Boys', ['Nick', 'Sal', 'Gus', 'Lou'], 7],
+    ['Grip It & Sip It', ['Al', 'Bo', 'Cy', 'Dex'], 6],
+    ['Shanks for Nothing', ['Walt', 'Ike', 'Moe', 'Ned'], 6],
+    ['Tee Party', ['Gil', 'Hank', 'Joe', 'Kip'], 5],
+    ['Birdie Juice', ['Abe', 'Cal', 'Don', 'Eli'], 4],
+    ['Weapons of Grass Destruction', ['Finn', 'Gabe', 'Hugh', 'Ira'], 4],
+    ['The Sand Baggers', ['Jay', 'Ken', 'Len', 'Max'], 3],
+    ['Par Tee Animals', ['Nate', 'Otis', 'Paul', 'Quin'], 2],
+    ['Three Putt Club', ['Rex', 'Stan', 'Ted', 'Uri'], 2],
+    ['Lost Ball Posse', ['Vic', 'Wes', 'Xan', 'Yuri'], 1],
+    ['Cart Path Only', ['Zeke', 'Art', 'Ben', 'Cole'], 0],
+    ['Whiff Kings', ['Dale', 'Earl', 'Fred', 'Glen'], -1],
+    ['Putt Pirates', ['Herb', 'Ivan', 'Jack', 'Kurt'], -3],
+    ['Dimpled Balls', ['Lars', 'Mick', 'Noel', 'Owen'], -5],
   ];
   const st = blank();
-  st.teams = T.map((t, i) => ({ id: 'demo' + (i + 1), name: t[0], phones: ['203555010' + (i + 1)], players: t[1], scores: card(t[2]), paid: i < 4, pick: null, venmo: '', created: i + 1 }));
+  st.seed = DEMO_SEED;
+  st.teams = T.map((t, i) => ({ id: 'demo' + (i + 1), name: t[0], phones: ['20355501' + String(i + 1).padStart(2, '0')], players: t[1],
+    scores: card(Array.isArray(t[2]) ? t[2] : spread(i, t[2])), paid: i % 4 !== 3, pick: null, venmo: '', created: i + 1 }));
   st.cart = { name: 'Jess', phone: '2035550199', venmo: '', price: 20 };
   st.fee = { amount: 100, per: 'player', venmo: '' };
-  const picks = ['demo1', 'demo2', 'demo1', 'demo1', 'demo2', 'demo1'];
-  st.teams.forEach((t, i) => { t.pick = picks[i]; });
+  // 18 teams in the field: 14 picked Fleetwood's Dad to win it all, 4 picked Dan Lane
+  const forDan = new Set(['demo2', 'demo5', 'demo9', 'demo14']);
+  st.teams.forEach(t => { t.pick = forDan.has(t.id) ? 'demo2' : 'demo1'; });
   st.comments = [
     { id: 'democ1', team: 'demo1', hole: 8, from: 'demo2', by: 'Dan Lane', text: 'Two eagles on 8? Who is keeping this card?', at: Date.now() - 40 * 60000 },
     { id: 'democ2', team: 'demo1', hole: 8, from: 'demo1', by: "Fleetwood's Dad", text: 'Count them and weep.', at: Date.now() - 38 * 60000 },
@@ -107,9 +126,16 @@ function seedDemo() {
   st.chirps = [{ id: '00000000000000d1', from: 'demo1', to: 'demo3', hole: 17, at: Date.now() - 9 * 60000, done: false, doneAt: null }];
   return st;
 }
+// The saved demo is kept between restarts unless its starting state has been changed since (DEMO_SEED).
+function demoStart() {
+  if (!fs.existsSync(DEMO_FILE)) return seedDemo();
+  let seed = 0; try { seed = Number(JSON.parse(fs.readFileSync(DEMO_FILE, 'utf8')).seed) || 0; } catch {}
+  if (seed !== DEMO_SEED) return seedDemo();
+  const st = load(DEMO_FILE); st.seed = DEMO_SEED; return st;
+}
 const boards = {
   main: { state: load(FILE), file: FILE, clients: new Set(), saving: false, dirty: false, demo: false },
-  demo: { state: fs.existsSync(DEMO_FILE) ? load(DEMO_FILE) : seedDemo(), file: DEMO_FILE, clients: new Set(), saving: false, dirty: false, demo: true },
+  demo: { state: demoStart(), file: DEMO_FILE, clients: new Set(), saving: false, dirty: false, demo: true },
 };
 let cur = boards.main;
 function use(name) { cur = name === 'demo' ? boards.demo : boards.main; state = cur.state; }
