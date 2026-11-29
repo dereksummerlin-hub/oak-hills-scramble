@@ -470,6 +470,12 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
       <button class="btn ghost" type="button" id="resetBtn">Clear all scores</button>
       <button class="btn ghost" type="button" id="chirpClear">Delete all chirps</button>
     </div>
+    <div class="card">
+      <h2>Your host link</h2>
+      <p class="muted">Open this once on another phone or computer and it becomes a host device too, with no sign-in. Keep it to yourself: anyone who opens it is the host.</p>
+      <input id="hostKeyLink" type="text" readonly aria-label="Your private host link">
+      <button class="btn ghost" type="button" id="hostKeyCopy">Copy my host link</button>
+    </div>
     <button class="linkbtn" type="button" id="hostOut">Sign out of host</button>
     </div>
   </section>
@@ -521,6 +527,11 @@ var $=function(id){return document.getElementById(id);};
 // Demo: open the page with #demo (or #playoff-demo) to play on a separate board of made-up teams.
 // Everything works and saves there, and nothing touches the real tournament.
 var DEMO=location.hash==="#demo"||location.hash==="#playoff-demo";
+// The host's private link ends in #host= and the host PIN. Opening it once makes this device the host for good.
+// The PIN is lifted out of the address bar straight away so it is not passed on by accident when sharing the link.
+var HOSTKEY=/^#host=([0-9]{4,12})$/.exec(location.hash||"");
+if(HOSTKEY){HOSTKEY=HOSTKEY[1];try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}}
+window.addEventListener("hashchange",function(){if(/^#host=[0-9]{4,12}$/.test(location.hash))location.reload();}); // the link opened in a tab that already has the app up
 var Q=DEMO?"?b=demo":"";
 
 function el(tag,props){
@@ -560,7 +571,12 @@ function ranked(){
 function teamById(id){for(var i=0;i<S.teams.length;i++)if(S.teams[i].id===id)return S.teams[i];return null;}
 
 function remember(){try{localStorage.setItem(DEMO?"oakhills-demo":"oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin}));}catch(e){}}
-function recall(){try{var m=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo":"oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);}}catch(e){}}
+function recall(){try{var m=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo":"oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);}
+  // the host of the real board is the host of the demo too, on the same device
+  if(DEMO&&!S.pin){var real=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(real&&real.pin)S.pin=String(real.pin);}
+  }catch(e){}
+  if(HOSTKEY){S.pin=HOSTKEY;remember();}
+}
 
 var toastT=null;
 function toast(msg,ms){var t=$("toast");t.onclick=null;t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},ms||3500);}
@@ -1264,6 +1280,7 @@ function refreshHost(){
 }
 function renderHost(){
   $("pinForm").hidden=S.host;$("hostPanel").hidden=!S.host;
+  $("hostKeyLink").value=S.host&&S.pin?location.origin+"/#host="+S.pin:"";
   if(!S.host)return;
   var inp=$("evName");
   if(document.activeElement!==inp)inp.value=S.name||"";
@@ -1307,6 +1324,12 @@ $("pinForm").addEventListener("submit",function(e){
   api("/api/host/check",{},true).then(function(r){
     err.hidden=true;$("pin").value="";S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;remember();renderAll();
   },function(x){S.pin=null;err.hidden=false;err.textContent=x.message;});
+});
+$("hostKeyLink").addEventListener("focus",function(){this.select();});
+$("hostKeyCopy").addEventListener("click",function(){
+  var v=$("hostKeyLink").value;if(!v)return;
+  (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(v):Promise.reject()).then(function(){toast("Host link copied");},
+    function(){$("hostKeyLink").focus();$("hostKeyLink").select();toast("Press and hold the link to copy it");});
 });
 $("hostOut").addEventListener("click",function(){S.host=false;S.pin=null;S.tab="board";remember();renderAll();});
 $("nameForm").addEventListener("submit",function(e){
@@ -1467,7 +1490,8 @@ if(DEMO){
 renderAll();pull();listen();
 setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden)pull();});
-if(S.pin){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();},function(e){if(e.status===401){S.pin=null;remember();}});}
+if(S.pin){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();if(HOSTKEY)toast("You\u2019re the host on this device. No sign-in needed here again.",6000);},
+  function(e){if(e.status===401){S.pin=null;remember();if(HOSTKEY)toast("That host link is out of date.",6000);}else if(HOSTKEY)toast(e.message,6000);});}
 })();
 </script>
 </body>
