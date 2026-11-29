@@ -1042,8 +1042,8 @@ function showChirp(c){
     card.append(el("h2",{text:"Fireballs for your face"}),
       el("p",{text:got?nm+" chirped you. "+cartName().replace(/^t/,"T")+" is bringing Fireballs to you on "+holeText(c.hole)+"."
         :nm+" chirped "+(to?String(to.name||"a team"):"a team")+". Fireballs go to "+holeText(c.hole)+"."}),
-      c.done?el("p",{class:"callout",text:"Delivered."}):null,
       el("button",{type:"button",class:"btn",onclick:closeSheet},"Got it"));
+    if(c.done)card.lastChild.before(el("p",{class:"callout",text:"Delivered."}));
   });
 }
 function showNextChirp(){if(!$("sheet").hidden||!chirpQ.length)return;showChirp(chirpQ.shift());}
