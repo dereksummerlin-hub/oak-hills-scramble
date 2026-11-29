@@ -476,18 +476,13 @@ function demoState(){
     ["d5","Bogey Boys",["Nick","Sal","Gus","Lou"],[8,10,12,-5,-15],"d2"],
     ["d6","Grip It & Sip It",["Al","Bo","Cy","Dex"],[10,-3,-9,-14],"d1"]
   ];
-  return {name:"",rev:1,fee:{amount:0,per:"player",venmo:""},playoff:{a:"d1",b:"d2",winner:null},
+  return {name:"",rev:1,fee:{amount:0,per:"player",venmo:""},playoff:{a:"d1",b:"d2",winner:null,final:true,finished:6,playing:0,tiebreak:false,deadHeat:false},
     teams:T.map(function(t){return {id:t[0],name:t[1],players:t[2],scores:card(t[3]),members:1,paid:true,pick:t[4]};})};
 }
 function demoApi(path,body){
   var d=S.demo,po=d.playoff,ok=true;
   if(path==="/api/pick"){d.teams.forEach(function(t){if(t.id===S.me.teamId)t.pick=body.teamId;});}
   else if(path==="/api/host/winner"){po.winner=body.teamId||null;}
-  else if(path==="/api/host/playoff"){
-    if(body.a&&body.a===body.b)return Promise.reject(new Error("Choose two different teams."));
-    po.a=body.a||null;po.b=body.b||null;po.winner=null;
-    d.teams.forEach(function(t){if(t.pick!==po.a&&t.pick!==po.b)t.pick=null;});
-  }
   else if(path==="/api/host/check"||path==="/api/me"){return Promise.resolve({ok:true,teams:[],teamId:S.me.teamId});}
   else ok=false;
   if(!ok)return Promise.reject(new Error("This is a demo, so that isn't saved."));
@@ -903,24 +898,21 @@ function renderPlayoff(){
   var po=S.playoff||{},A=teamById(po.a),B=teamById(po.b),me=myTeam();
   if(DEMO)box.append(el("div",{class:"notice",text:"Demo with made-up teams and scores. Tap around: pick a team, declare a champion. Nothing here is saved or shown to anyone else."}));
   box.append(el("div",{class:"rules-head"},el("h2",{text:"Playoff"}),
-    el("p",{class:"muted",text:"The final two teams play for the title. Every team gets one pick for who wins it all."})));
-  if(S.host){
-    var sa=el("select",{id:"poA","aria-label":"First finalist"}),sb2=el("select",{id:"poB","aria-label":"Second finalist"});
-    [sa,sb2].forEach(function(sel){sel.append(el("option",{value:"",text:"Choose a team"}));
-      S.teams.forEach(function(t){sel.append(el("option",{value:t.id,text:String(t.name||"Team")}));});});
-    sa.value=po.a||"";sb2.value=po.b||"";
-    var top=ranked().filter(function(r){return r.s.thru;}).slice(0,2);
-    box.append(el("div",{class:"card"},el("h2",{text:"Host: final two"}),
-      el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},sa,sb2),
-      el("button",{type:"button",class:"btn",onclick:function(){
-        api("/api/host/playoff",{a:$("poA").value||null,b:$("poB").value||null},true).then(function(){document.activeElement&&document.activeElement.blur();toast("Finalists saved");renderPlayoff();},failed);
-      }},"Save finalists"),
-      top.length===2?el("button",{type:"button",class:"btn ghost",onclick:function(){
-        api("/api/host/playoff",{a:top[0].t.id,b:top[1].t.id},true).then(function(){toast("Top two set as finalists");},failed);
-      }},"Use the top two on the leaderboard"):null,
-      el("p",{class:"muted",text:"Changing the finalists clears the champion and any picks for a team that is no longer in the final."})));
+    el("p",{class:"muted",text:"The top two teams after 18 holes play for the title. Every team gets one pick for who wins it all."})));
+  if(!po.final||!A||!B){
+    var rows=ranked().filter(function(r){return r.s.thru;}),top=rows.slice(0,2);
+    var c=el("div",{class:"card"},el("h3",{text:"Final two: not set yet"}),
+      el("p",{text:"The top two teams after 18 holes go to the playoff. It locks in by itself once every team has posted all 18 holes."}));
+    if(rows.length)c.append(el("p",{class:"muted",text:(po.finished||0)+" of "+((po.finished||0)+(po.playing||0))+" teams finished"}));
+    if(top.length===2){
+      c.append(el("p",{class:"muted",style:"margin-top:4px",text:"In line right now"}));
+      var ol=el("ol",{class:"roster"});
+      top.forEach(function(r,i){ol.append(el("li",null,el("i",{text:i+1}),String(r.t.name||"Team")+"  ·  "+fmtPar(r.s.toPar)+" thru "+(r.s.thru===18?"F":r.s.thru)));});
+      c.append(ol);
+    }
+    box.append(c);return;
   }
-  if(!A||!B){box.append(el("div",{class:"card"},el("p",{class:"muted",text:"The final two teams haven't been named yet. Check back after the round."})));return;}
+  box.append(el("p",{class:"muted",text:"Top two after 18 holes."+(po.deadHeat?" Second place was still tied after matching scorecards, so the host should settle who plays.":po.tiebreak?" The tie for a playoff spot was broken by matching scorecards: back nine, then last six, last three, then the 18th hole.":"")}));
   var backers={};backers[A.id]=[];backers[B.id]=[];
   S.teams.forEach(function(t){if(t.pick&&backers[t.pick])backers[t.pick].push(String(t.name||"Team"));});
   var total=backers[A.id].length+backers[B.id].length;

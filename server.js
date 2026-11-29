@@ -46,13 +46,21 @@ try {
   }
 } catch (e) { if (e.code !== 'ENOENT') console.error('Could not read saved scores, starting empty:', e.message); }
 
-// Keep the playoff consistent with the teams that exist: finalists must be real and different, picks must name a finalist.
+// The playoff is automatic: once every team that has started has posted all 18 holes, the top two are the finalists.
+// Ties are broken by matching scorecards: back nine, then last six, last three, then the 18th hole.
+function cardKey(t) { const s = t.scores, sum = (a, b) => s.slice(a, b).reduce((x, y) => x + y, 0); return [sum(0, 18), sum(9, 18), sum(12, 18), sum(15, 18), s[17]]; }
+function cmpKey(x, y) { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }
 function tidyPlayoff() {
-  const ids = new Set(state.teams.map(t => t.id)), po = state.playoff;
-  if (!ids.has(po.a)) po.a = null;
-  if (!ids.has(po.b) || po.b === po.a) po.b = null;
+  const po = state.playoff;
+  const started = state.teams.filter(t => t.scores.some(v => v)), done = started.filter(t => t.scores.every(v => v));
+  po.playing = started.length - done.length; po.finished = done.length;
+  po.final = done.length >= 2 && po.playing === 0;
+  po.tiebreak = false; po.deadHeat = false;
+  if (!po.final) { po.a = null; po.b = null; return; }   // picks and champion are kept in case a score is only being corrected
+  const order = done.map(t => ({ t, k: cardKey(t) })).sort((x, y) => cmpKey(x.k, y.k) || x.t.created - y.t.created);
+  po.a = order[0].t.id; po.b = order[1].t.id;
+  if (order[2] && order[2].k[0] === order[1].k[0]) { po.tiebreak = true; po.deadHeat = cmpKey(order[1].k, order[2].k) === 0; }
   if (po.winner !== po.a && po.winner !== po.b) po.winner = null;
-  if (!po.a || !po.b) po.winner = null;
   for (const t of state.teams) if (t.pick && t.pick !== po.a && t.pick !== po.b) t.pick = null;
 }
 tidyPlayoff();
@@ -166,21 +174,15 @@ const actions = {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first, then make your pick.');
     const po = state.playoff;
-    if (!po.a || !po.b) throw new Oops(409, 'The final two teams have not been named yet.');
+    if (!po.final) throw new Oops(409, 'Picks open once every team has finished 18 holes.');
     if (po.winner) throw new Oops(409, 'The champion has been declared, so picks are closed.');
     if (b.teamId !== po.a && b.teamId !== po.b) throw new Oops(400, 'Pick one of the two finalists.');
     t.pick = b.teamId; changed(); return { ok: true };
   },
-  '/api/host/playoff'(b, req) {
-    requireHost(req);
-    const a = b.a ? String(b.a) : null, c = b.b ? String(b.b) : null;
-    if ((a && !teamById(a)) || (c && !teamById(c))) throw new Oops(404, 'One of those teams is no longer on the board.');
-    if (a && c && a === c) throw new Oops(400, 'Choose two different teams.');
-    state.playoff = { a, b: c, winner: null }; changed(); return { ok: true };
-  },
   '/api/host/winner'(b, req) {
     requireHost(req);
     const po = state.playoff, w = b.teamId ? String(b.teamId) : null;
+    if (!po.final) throw new Oops(409, 'The final two are not set yet.');
     if (w && w !== po.a && w !== po.b) throw new Oops(400, 'The champion has to be one of the two finalists.');
     po.winner = w; changed(); return { ok: true };
   },
