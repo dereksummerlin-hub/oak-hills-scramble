@@ -41,7 +41,7 @@ const PIN = readPin();
 // Two boards share this server: the real tournament, and a demo sandbox with made-up teams that anyone can play with.
 // `state` always points at the board the current request is for (see use()).
 let state = null;
-function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], comments: [], alerts: [], contests: { ctp: 13, ld: 8, putt: 10 }, cart: { name: '', phone: '', venmo: '', price: 0 } }; }
+function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], comments: [], alerts: [], contests: { ctp: 13, ld: 8, putt: 10 }, cart: { name: '', phone: '' } }; }
 function load(file) {
   state = blank();
   try {
@@ -120,7 +120,7 @@ function seedDemo() {
   st.seed = DEMO_SEED;
   st.teams = T.map((t, i) => ({ id: 'demo' + (i + 1), name: t[0], phones: [0, 1, 2, 3].map(m => '2035550' + (m + 1) + String(i + 1).padStart(2, '0')), players: t[1],
     scores: card(Array.isArray(t[2]) ? t[2] : spread(i, t[2])), paid: i % 4 !== 3, votes: {}, venmo: '', created: i + 1 }));
-  st.cart = { name: 'Jess', phone: '2035550199', venmo: '', price: 20 };
+  st.cart = { name: 'Jess', phone: '2035550199' };
   st.fee = { amount: 100, per: 'player', venmo: '' };
   // 72 players vote: 50 for Fleetwood's Dad and 22 for Dan Lane. Four whole teams are all in on Fleetwood's Dad;
   // every other team is split, so nobody is all in on Dan Lane.
@@ -186,13 +186,11 @@ function dropChirps(keep) {
   state.chirps = state.chirps.filter(keep);
 }
 // The cart or beer person: gets the Fireball orders, and players pay her by Venmo.
-function cleanCart(c) {
-  const price = Math.round(Number(c.price) * 100) / 100;
-  return { name: cleanName(c.name), phone: cleanPhone(c.phone) || '', venmo: cleanVenmo(c.venmo), price: price > 0 && price <= 1000 ? price : 0 };
-}
+// Rounds are prepaid, so the cart person only needs a name and a cell number to get the orders.
+function cleanCart(c) { return { name: cleanName(c.name), phone: cleanPhone(c.phone) || '' }; }
 function isCart(phone) { return !!phone && !!state.cart.phone && phone === state.cart.phone; }
 // Turkeys: runs of three birdies (or better) in a row, like three strikes in bowling. 18 runs on into 1 for shotgun starts.
-// Each turkey earns the team one chirp; six in a row is two turkeys.
+// A team's first turkey earns its one chirp of the day.
 function turkeys(t) {
   const b = t.scores.map((v, i) => !!v && v < PAR[i]);
   if (b.every(Boolean)) return 6;
@@ -530,9 +528,9 @@ const actions = {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first.');
     const to = teamById(String(b.to || '')); if (!to || to.id === t.id) throw new Oops(400, 'Pick another team to chirp.');
-    const MAX_TEAM_CHIRPS = 2; // per team, all day
+    const MAX_TEAM_CHIRPS = 1; // per team, all day
     const earned = Math.min(MAX_TEAM_CHIRPS, turkeys(t)), used = state.chirps.filter(c => c.from === t.id).length;
-    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has used both of its chirps.');
+    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has used its chirp.');
     if (used >= earned) throw new Oops(409, earned ? 'You have used the chirp you earned. Another turkey earns your second.' : 'A chirp is earned with three birdies in a row.');
     const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole: holeOf(to), at: Date.now(), done: false };
     state.chirps.push(c);
@@ -552,8 +550,6 @@ const actions = {
   '/api/host/cart'(b, req) {
     requireHost(req);
     if (b.phone && !cleanPhone(b.phone)) throw new Oops(400, 'Her cell number needs 10 digits.');
-    if (b.venmo && !cleanVenmo(b.venmo)) throw new Oops(400, 'That Venmo username does not look right. Use the name after the @.');
-    if (b.price !== '' && b.price != null && !(Number(b.price) >= 0 && Number(b.price) <= 1000)) throw new Oops(400, 'Enter the price as a dollar amount, like 20.');
     const ph = cleanPhone(b.phone);
     if (ph && teamOfPhone(ph)) throw new Oops(409, 'That cell number is already on a team. The cart needs its own number.');
     state.cart = cleanCart(b); changed(); return { ok: true };

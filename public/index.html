@@ -440,14 +440,10 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
     </div>
     <div class="card">
       <h2>Cart / beer person</h2>
-      <p class="muted">She gets the Fireball orders from chirps. She opens this app, enters her cell number on the Join tab, and a Cart tab appears with her live order list. Players see her name, number and Venmo so they can pay her.</p>
+      <p class="muted">She gets the Fireball orders from chirps. She opens this app, enters her cell number on the Join tab, and a Cart tab appears with her live order list. Rounds are prepaid, so she only delivers.</p>
       <form id="cartForm" novalidate style="display:flex;flex-direction:column;gap:12px">
         <div class="field"><label for="cartName">Her name</label><input id="cartName" type="text" maxlength="30" autocomplete="off"></div>
         <div class="field"><label for="cartPhone">Her cell number</label><input id="cartPhone" type="tel" inputmode="tel" autocomplete="off"></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <div class="field"><label for="cartVenmo">Her Venmo</label><input id="cartVenmo" type="text" autocomplete="off" autocapitalize="off" placeholder="@username"></div>
-          <div class="field"><label for="cartPrice">Price for Fireball round ($)</label><input id="cartPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="20"></div>
-        </div>
         <p id="cartErr" class="err" hidden></p>
         <button class="btn" type="submit">Save cart details</button>
       </form>
@@ -938,7 +934,7 @@ function turkeyCount(t){
 function showTurkey(){
   var me=S.me.teamId&&teamById(S.me.teamId),can=!!(me&&chirpsLeft(me)>0);
   $("turkeyClose").textContent=can?"Chirp your Opponent":"Keep it rolling";$("turkeyLater").hidden=!can;
-  document.querySelector(".tk-sub").textContent="Three birdies in a row!"+(can?"":" Your team has already used both chirps.");
+  document.querySelector(".tk-sub").textContent="Three birdies in a row!"+(can?"":" Your team has already used its chirp.");
   $("turkey").hidden=false;gobble();try{navigator.vibrate&&navigator.vibrate([80,60,80,60,300]);}catch(e){}}
 $("turkeyClose").addEventListener("click",function(){
   $("turkey").hidden=true;
@@ -947,7 +943,7 @@ $("turkeyClose").addEventListener("click",function(){
 // keep the chirp in your pocket: it waits on the My team tab
 $("turkeyLater").addEventListener("click",function(){$("turkey").hidden=true;toast("Chirp saved. Use it any time from My team.",5000);});
 
-/* ---------- chirps: every turkey (three birdies in a row) earns one, to use whenever ---------- */
+/* ---------- chirps: a turkey (three birdies in a row) earns the team's one chirp, to use whenever ---------- */
 var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps")||"{}")||{};}catch(e){}
 function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
@@ -964,7 +960,7 @@ var sheetDown=null;
 $("sheet").addEventListener("pointerdown",function(e){sheetDown=e.target;});
 $("sheet").addEventListener("click",function(e){var began=sheetDown;sheetDown=null;if(e.target===this&&(began===this||began===null))closeSheet();});
 function chirpsUsed(t){return S.chirps.filter(function(c){return c.from===t.id;}).length;}
-var MAX_CHIRPS=2; // per team, all day
+var MAX_CHIRPS=1; // per team, all day
 function chirpsLeft(t){return Math.max(0,Math.min(MAX_CHIRPS,turkeyCount(t))-chirpsUsed(t));}
 function cartName(){return (S.cart&&S.cart.name)||"the cart";}
 function isCartMe(){return !!(S.me.phone&&S.cart&&S.cart.phone&&S.me.phone===S.cart.phone);}
@@ -976,7 +972,7 @@ function startChirp(t){
   openSheet(function(c){
     var list=el("div",{class:"pickteam"});
     others.forEach(function(x){list.append(el("button",{type:"button",class:"btn ghost",onclick:function(){chirpStep2(t,x);}},String(x.name||"Team")));});
-    c.append(el("p",{class:"muted",text:"A turkey earns a chirp, two at most per team. Pick your moment."}),
+    c.append(el("p",{class:"muted",text:"A turkey earns your team\u2019s one chirp. Pick your moment."}),
       el("h2",{text:"Who do you wanna chirp?"}),list,
       el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Save it for later"));
   });
@@ -995,14 +991,11 @@ function chirpStep2(t,x){
   });
 }
 function chirpSent(t,x,hole){
-  var cart=S.cart||{},note="Fireballs for "+String(x.name||"a team")+" on "+holeText(hole)+", from "+String(t.name||"a team");
+  var cart=S.cart||{};
   openSheet(function(c){
     c.append(el("h2",{text:"Order sent"}),
-      el("p",{text:cartName()+" has the order: Fireballs for "+String(x.name||"them")+", delivered to "+holeText(hole)+"."}));
-    if(cart.venmo)c.append(el("a",{class:"btn",href:"https://venmo.com/"+encodeURIComponent(cart.venmo)+"?txn=pay"+(cart.price?"&amount="+cart.price:"")+"&note="+encodeURIComponent(note),target:"_blank",rel:"noopener"},
-        "Pay "+cartName()+(cart.price?" · "+money(cart.price):"")+" on Venmo"));
-    else if(cart.phone)c.append(el("p",{class:"callout",text:"Pay "+cartName()+(cart.price?" "+money(cart.price):"")+" on Venmo. Search for her by cell number: "+prettyPhone(cart.phone)+"."}));
-    else c.append(el("p",{class:"callout",text:"No cart number is set up yet, so flag down the cart and settle up in person."}));
+      el("p",{text:cartName()+" has the order: Fireballs for "+String(x.name||"them")+", delivered to "+holeText(hole)+". It\u2019s prepaid, so there\u2019s nothing to pay."}));
+    if(!cart.phone&&!cart.name)c.append(el("p",{class:"callout",text:"No cart person is set up yet, so flag down the cart yourself."}));
     c.append(el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Done"));
   });
 }
@@ -1034,7 +1027,7 @@ function chirpPanel(t){
   var box=el("div",{class:"card2"}),left=chirpsLeft(t),used=chirpsUsed(t);
   var mine=S.chirps.filter(function(c){return c.to===t.id||c.from===t.id;}).slice(-4).reverse();
   box.append(el("h3",{text:"Chirp"}),
-    el("p",{class:"muted",text:chirpsUsed(t)>=MAX_CHIRPS?"Your team has used both of its chirps.":left?(left===1?"Your chirp is ready.":left+" chirps ready.")+" Use "+(left===1?"it":"them")+" whenever you like.":"Three birdies in a row earns a chirp. Two chirps at most per team."}));
+    el("p",{class:"muted",text:chirpsUsed(t)>=MAX_CHIRPS?"Your team has used its chirp.":left?"Your chirp is ready. Use it whenever you like.":"Three birdies in a row earns your team\u2019s one chirp."}));
   if(left&&(!S.host||DEMO))box.append(el("button",{type:"button",class:"btn",onclick:function(){startChirp(t);}},"Use your chirp"));
   mine.forEach(function(c){
     var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";
@@ -1329,8 +1322,8 @@ function renderHost(){
     if(!sel.options.length){sel.append(el("option",{value:"0",text:"None"}));for(var i=1;i<=18;i++)sel.append(el("option",{value:String(i),text:"Hole "+i+" (par "+PAR[i-1]+")"}));}
     if(document.activeElement!==sel)sel.value=String(S.contests[c[1]]||0);
   });
-  var cf=["cartName","cartPhone","cartVenmo","cartPrice"].map($);
-  if(cf.indexOf(document.activeElement)<0){var ct=S.cart||{};cf[0].value=ct.name||"";cf[1].value=ct.phone?prettyPhone(ct.phone):"";cf[2].value=ct.venmo?"@"+ct.venmo:"";cf[3].value=ct.price?String(ct.price):"";}
+  var cf=["cartName","cartPhone"].map($);
+  if(cf.indexOf(document.activeElement)<0){var ct=S.cart||{};cf[0].value=ct.name||"";cf[1].value=ct.phone?prettyPhone(ct.phone):"";}
   var box=$("hostTeams");box.textContent="";
   if(!S.teams.length){box.append(el("p",{class:"muted",text:"No teams yet."}));}
   var phones={},paidBy={};S.hostTeams.forEach(function(t){phones[t.id]=t.phones||[];paidBy[t.id]=t.paid===true;});
@@ -1392,7 +1385,7 @@ $("contestForm").addEventListener("submit",function(e){
 });
 $("cartForm").addEventListener("submit",function(e){
   e.preventDefault();var err=$("cartErr");
-  api("/api/host/cart",{name:$("cartName").value.trim(),phone:$("cartPhone").value.trim(),venmo:$("cartVenmo").value.trim(),price:$("cartPrice").value.trim().replace(/^\$/,"")},true).then(function(){
+  api("/api/host/cart",{name:$("cartName").value.trim(),phone:$("cartPhone").value.trim()},true).then(function(){
     err.hidden=true;document.activeElement&&document.activeElement.blur();toast("Cart details saved");
   },function(x){err.hidden=false;err.textContent=x.message;});
 });
