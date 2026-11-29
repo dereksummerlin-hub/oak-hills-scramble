@@ -6,6 +6,7 @@
 <title>Turkey Bowl Invitational 2027</title>
 <link rel="icon" href="/icon-180.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Turkey Bowl">
 <meta name="theme-color" content="#1d5638">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -130,6 +131,7 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
 .btn.small{height:40px;font-size:16px;width:auto}
 .btn.danger{background:var(--under);color:#fff}
 .btn:disabled{opacity:.5;cursor:default}
+.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
 .linkbtn{background:none;border:0;padding:6px 0;color:var(--muted);text-decoration:underline;font-size:14px;align-self:flex-start}
 .field{display:flex;flex-direction:column;justify-content:flex-end}
 .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
@@ -266,6 +268,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
   <div id="demoBar" class="notice" hidden>Demo board with made-up teams. Scores, teams and chirps you add here are saved here only, and the real tournament is not touched. You are on Turkey Boys. <button type="button" class="btn small ghost" id="demoReset" style="margin-top:8px;display:block" hidden>Reset the demo</button></div>
   <section id="view-board">
     <div id="boardNotice" class="notice" hidden></div>
+    <div id="notifyPrompt" class="card" style="margin-bottom:12px" hidden></div>
     <div id="board" class="board"></div>
 </section>
 
@@ -302,6 +305,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
     </div>
 
     <div id="joinedBox" class="card" hidden></div>
+    <div id="notifyBox" class="card" hidden></div>
   </section>
 
   <section id="view-team" hidden>
@@ -1337,11 +1341,87 @@ $("demoReset").addEventListener("click",function(){
 });
 $("hostLink").addEventListener("click",function(){S.tab="host";renderAll();window.scrollTo(0,0);});
 
+/* ---------- lock-screen notifications ---------- */
+var PUSH={ok:("serviceWorker" in navigator)&&("PushManager" in window)&&("Notification" in window),on:false,busy:false,phone:undefined,reg:null,key:null};
+var IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+var STANDALONE=navigator.standalone===true||!!(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches);
+var NOTIFY_WHAT="chirps, comments on your card, and teams heating up or choking";
+function pushLater(){try{return localStorage.getItem("oakhills-push-later")==="1";}catch(e){return false;}}
+function keyBytes(s){var b=atob(s.replace(/-/g,"+").replace(/_/g,"/")),a=new Uint8Array(b.length),i;for(i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+function sendSub(sub,test){
+  var j=sub.toJSON();PUSH.phone=S.me.phone||null;
+  return api("/api/push/subscribe",{endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,phone:PUSH.phone,test:test===true});
+}
+// keep the server's copy tied to whoever is signed in on this phone
+function syncPush(){
+  if(!PUSH.ok||!PUSH.reg||Notification.permission!=="granted")return;
+  PUSH.reg.pushManager.getSubscription().then(function(sub){PUSH.on=!!sub;if(sub)return sendSub(sub);}).then(renderNotify,function(){});
+}
+function pushOn(){
+  if(PUSH.busy||!PUSH.ok)return;PUSH.busy=true;renderNotify();
+  new Promise(function(res){var r=Notification.requestPermission(res);if(r&&r.then)r.then(res);}).then(function(p){
+    if(p!=="granted")throw {message:p==="denied"?"Notifications are blocked for this app. Allow them in your phone\u2019s settings, then try again.":"Notifications were not turned on."};
+    return navigator.serviceWorker.ready;
+  }).then(function(reg){
+    PUSH.reg=reg;
+    return reg.pushManager.getSubscription().then(function(sub){
+      if(sub)return sub;
+      return (PUSH.key?Promise.resolve({key:PUSH.key}):api("/api/push/key",{})).then(function(r){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(r.key)});});
+    });
+  }).then(function(sub){return sendSub(sub,true);}).then(function(){
+    PUSH.busy=false;PUSH.on=true;toast("Notifications are on. A test one is on its way.",5000);renderNotify();
+  },function(e){PUSH.busy=false;renderNotify();failed(e&&e.message?e:{message:"Notifications could not be turned on here."});});
+}
+function pushTest(){
+  if(!PUSH.reg)return;
+  PUSH.reg.pushManager.getSubscription().then(function(sub){if(!sub){PUSH.on=false;renderNotify();return;}return sendSub(sub,true).then(function(){toast("Test sent. Lock your phone to see it land.",5000);});}).catch(failed);
+}
+function pushOff(){
+  if(!PUSH.reg)return;
+  PUSH.reg.pushManager.getSubscription().then(function(sub){
+    if(!sub)return;var ep=sub.endpoint;
+    return sub.unsubscribe().then(function(){return api("/api/push/unsubscribe",{endpoint:ep});});
+  }).then(function(){PUSH.on=false;toast("Notifications are off");renderNotify();},failed);
+}
+function renderNotify(){
+  var box=$("notifyBox"),pr=$("notifyPrompt"),blocked=PUSH.ok&&Notification.permission==="denied",needHome=!PUSH.ok&&IOS&&!STANDALONE;
+  box.hidden=false;box.textContent="";box.append(el("h2",{text:"Notifications"}));
+  if(PUSH.on){
+    box.append(el("p",{text:"On for this phone. You\u2019ll hear about "+NOTIFY_WHAT+", even with your phone locked."}),
+      S.me.teamId?null:el("p",{class:"muted",text:"Sign in and join your team to also get the ones meant for your team: chirps and comments on your card."}),
+      el("button",{type:"button",class:"btn ghost",onclick:pushTest},"Send a test"),
+      el("button",{type:"button",class:"linkbtn",onclick:pushOff},"Turn notifications off"));
+  }else if(blocked){
+    box.append(el("p",{text:"Notifications are blocked for this app. Allow them for Turkey Bowl in your phone\u2019s settings, then come back here."}));
+  }else if(PUSH.ok){
+    box.append(el("p",{text:"Get "+NOTIFY_WHAT+" on your lock screen."}),
+      el("button",{type:"button",class:"btn",disabled:PUSH.busy,onclick:pushOn},PUSH.busy?"Turning on":"Turn on notifications"));
+  }else if(needHome){
+    box.append(el("p",{text:"On an iPhone, lock-screen notifications work once the app is on your Home Screen:"}),
+      el("ol",{class:"steps"},el("li",{text:"In Safari, tap the Share button."}),el("li",{text:"Choose Add to Home Screen."}),
+        el("li",{text:"Open Turkey Bowl from your Home Screen and sign in with your cell again."}),el("li",{text:"Come back to this Join tab and tap Turn on notifications."})),
+      el("p",{class:"muted",text:"Until then, the banners inside the app still work while it is open."}));
+  }else{
+    box.append(el("p",{class:"muted",text:"This browser can\u2019t show lock-screen notifications. The banners inside the app still work while it is open."}));
+  }
+  // a nudge on the leaderboard until it is on or waved off
+  var nudge=!PUSH.on&&!pushLater()&&((PUSH.ok&&Notification.permission==="default")||needHome);
+  pr.hidden=!nudge;pr.textContent="";
+  if(nudge)pr.append(el("h3",{text:"Get notified"}),el("p",{class:"muted",text:"Chirps, comments on your card, and teams heating up or choking, right on your lock screen."}),
+    needHome?el("button",{type:"button",class:"btn small",onclick:function(){S.tab="join";renderAll();setTimeout(function(){$("notifyBox").scrollIntoView({block:"center"});},50);}},"How to turn them on")
+      :el("button",{type:"button",class:"btn small",disabled:PUSH.busy,onclick:pushOn},"Turn on notifications"),
+    el("button",{type:"button",class:"linkbtn",onclick:function(){try{localStorage.setItem("oakhills-push-later","1");}catch(e){}renderNotify();}},"Not now"));
+}
+if(PUSH.ok){
+  navigator.serviceWorker.register("/sw.js").then(function(reg){PUSH.reg=reg;syncPush();},function(){});
+  api("/api/push/key",{}).then(function(r){PUSH.key=r.key;},function(){});
+}
+
 /* ---------- tabs + live ---------- */
 document.querySelector(".tabs").addEventListener("click",function(e){
   var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;window.scrollTo(0,0);renderAll();
 });
-function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();renderTeams();renderPlayoff();renderCart();renderHost();}
+function renderAll(){renderHeader();renderBoard();renderJoin();renderNotify();renderTeam();renderTeams();renderPlayoff();renderCart();renderHost();}
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
@@ -1351,7 +1431,8 @@ function apply(st){
   var vk=[S.playoff.a,S.playoff.b,S.me.phone,S.me.teamId].join("|");
   if(S.me.phone&&(!S.me.teamId||vk!==S.voteKey)){S.voteKey=vk;lookUpMe();}
   if(isCartMe()&&!S.cartLanded){S.cartLanded=true;if(S.tab==="board")S.tab="cart";} // the cart's phone opens on her orders
-  refreshHost();renderAll();gatherChirps();gatherComments();gatherHeat();if(S.thread)fillThread();
+  refreshHost();renderAll();if(PUSH.on&&PUSH.phone!==(S.me.phone||null))syncPush();
+  gatherChirps();gatherComments();gatherHeat();if(S.thread)fillThread();
 }
 function pull(){fetch("/api/state"+Q,{cache:"no-store"}).then(function(r){return r.json();}).then(apply,function(){});}
 function listen(){

@@ -2,6 +2,7 @@
 // Oak Hills Scramble: one small Node server, no packages to install.
 // Serves the page, keeps the scores in one JSON file, and pushes every change to open phones (server-sent events).
 const http = require('node:http');
+const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -14,13 +15,16 @@ const PIN_FILE = path.join(DATA_DIR, 'host-pin');
 const PAGE = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 // The few picture files the page uses, read once at start.
 const FILES = {};
-for (const [url, file, type] of [['/logo.svg', 'logo.svg', 'image/svg+xml'], ['/icon-180.png', 'icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'icon-180.png', 'image/png']]) {
-  try { FILES[url] = { body: fs.readFileSync(path.join(__dirname, 'public', file)), type }; } catch {}
+for (const [url, file, type, cache] of [['/logo.svg', 'logo.svg', 'image/svg+xml'], ['/icon-180.png', 'icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'icon-180.png', 'image/png'],
+  ['/icon-192.png', 'icon-192.png', 'image/png'], ['/icon-512.png', 'icon-512.png', 'image/png'],
+  ['/manifest.webmanifest', 'manifest.webmanifest', 'application/manifest+json', 'no-cache'], ['/sw.js', 'sw.js', 'text/javascript; charset=utf-8', 'no-cache']]) {
+  try { FILES[url] = { body: fs.readFileSync(path.join(__dirname, 'public', file)), type, cache: cache || 'public, max-age=3600' }; } catch {}
 }
 const MAX_TEAMS = 80;
 const MAX_PHONES = 4; // a four-man team: up to four players signed in with their own cell numbers
 const MAX_CHIRPS = 60;
 const MAX_COMMENTS = 250;
+const MAX_SUBS = 600;      // phones signed up for lock-screen notifications, per board
 const MAX_ALERTS = 40;     // heating-up / choking alerts kept for everyone's phone
 const PAR = [4, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 4, 4];
 const CHIRP_DIR = path.join(DATA_DIR, 'chirps');
@@ -139,8 +143,8 @@ function demoStart() {
   const st = load(DEMO_FILE); st.seed = DEMO_SEED; return st;
 }
 const boards = {
-  main: { state: load(FILE), file: FILE, clients: new Set(), saving: false, dirty: false, demo: false },
-  demo: { state: demoStart(), file: DEMO_FILE, clients: new Set(), saving: false, dirty: false, demo: true },
+  main: { state: load(FILE), file: FILE, clients: new Set(), saving: false, dirty: false, demo: false, subs: [], subsFile: path.join(DATA_DIR, 'push-main.json') },
+  demo: { state: demoStart(), file: DEMO_FILE, clients: new Set(), saving: false, dirty: false, demo: true, subs: [], subsFile: path.join(DATA_DIR, 'push-demo.json') },
 };
 let cur = boards.main;
 function use(name) { cur = name === 'demo' ? boards.demo : boards.main; state = cur.state; }
@@ -254,7 +258,7 @@ function limited(map, key, max, windowMs) {
   if (!e || e.reset < now) { e = { n: 0, reset: now + windowMs }; map.set(key, e); }
   e.n++; return e.n > max;
 }
-setInterval(() => { const now = Date.now(); for (const m of [hits, pinFails]) for (const [k, e] of m) if (e.reset < now) m.delete(k); }, 60000).unref();
+setInterval(() => { const now = Date.now(); for (const m of [hits, pinFails, pushHits]) for (const [k, e] of m) if (e.reset < now) m.delete(k); }, 60000).unref();
 
 function requireHost(req) {
   if (!PIN) throw new Oops(403, 'Host sign-in is not set up on this server.');
@@ -296,14 +300,131 @@ function heatCheck(team, hole) {
   if (r.holes.length < 2 && !double) return;
   const same = a => a.team === team.id && a.kind === r.kind && a.holes.join() === r.holes.join();
   if (state.alerts.some(same)) return; // the same streak is only announced once
-  state.alerts.push({ id: newId(), team: team.id, kind: r.kind, holes: r.holes, at: Date.now() });
+  const a = { id: newId(), team: team.id, kind: r.kind, holes: r.holes, at: Date.now() };
+  state.alerts.push(a);
+  const msg = alertText(a, team); if (msg) notify(cur, null, { title: msg.title, body: msg.body, tag: 'heat-' + a.id });
   if (state.alerts.length > MAX_ALERTS) state.alerts = state.alerts.slice(-MAX_ALERTS);
 }
 // What only the host is sent: each team's cell numbers and whether its entry fee is paid.
 function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, phones: t.phones, paid: t.paid === true })); }
 
+// ---------- lock-screen notifications (Web Push, no packages) ----------
+// A phone that turns notifications on hands us a subscription: an address at Apple, Google or Mozilla plus two keys.
+// To notify it we encrypt a small message for those keys (RFC 8291) and post it to that address, signed with this
+// server's own key pair (VAPID, RFC 8292). The key pair is made once and kept in the data folder.
+const VAPID_FILE = path.join(DATA_DIR, 'vapid.json');
+const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/; // only real push services, never an arbitrary address
+const b64u = buf => Buffer.from(buf).toString('base64url');
+const VAPID = (() => {
+  try { const v = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')); if (v && v.publicKey && v.privateKey) return v; } catch {}
+  const ec = crypto.createECDH('prime256v1'); ec.generateKeys();
+  const v = { publicKey: b64u(ec.getPublicKey()), privateKey: b64u(ec.getPrivateKey()), site: '' };
+  try { fs.writeFileSync(VAPID_FILE, JSON.stringify(v), { mode: 0o600 }); } catch (e) { console.error('Could not save the notification key:', e.message); }
+  return v;
+})();
+const VAPID_KEY = (() => {
+  const pub = Buffer.from(VAPID.publicKey, 'base64url');
+  return crypto.createPrivateKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33, 65)), d: VAPID.privateKey } });
+})();
+function loadSubs(file) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return (Array.isArray(raw) ? raw : []).filter(x => x && goodSub(x)).map(x => ({ endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth, phone: cleanPhone(x.phone) || null, at: Number(x.at) || 0 })).slice(-MAX_SUBS);
+  } catch { return []; }
+}
+function saveSubs(b) { fs.writeFile(b.subsFile, JSON.stringify(b.subs), { mode: 0o600 }, e => { if (e) console.error('Could not save notification sign-ups:', e.message); }); }
+function goodSub(x) {
+  if (typeof x.endpoint !== 'string' || x.endpoint.length > 1000 || typeof x.p256dh !== 'string' || typeof x.auth !== 'string') return false;
+  let u; try { u = new URL(x.endpoint); } catch { return false; }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password || !PUSH_HOSTS.test(u.hostname)) return false;
+  const k = Buffer.from(x.p256dh, 'base64url'), a = Buffer.from(x.auth, 'base64url');
+  return k.length === 65 && k[0] === 4 && a.length === 16;
+}
+// The signed pass each push service asks for: who is sending, to which service, good for 12 hours.
+const passes = new Map();
+function vapidAuth(endpoint) {
+  const aud = new URL(endpoint).origin, now = Math.floor(Date.now() / 1000);
+  let p = passes.get(aud);
+  if (!p || p.exp - now < 3600) {
+    const exp = now + 12 * 3600;
+    const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), body = b64u(JSON.stringify({ aud, exp, sub: VAPID.site || 'https://golf.invalid' }));
+    const sig = crypto.sign('sha256', Buffer.from(head + '.' + body), { key: VAPID_KEY, dsaEncoding: 'ieee-p1363' });
+    p = { exp, token: head + '.' + body + '.' + b64u(sig) }; passes.set(aud, p);
+  }
+  return 'vapid t=' + p.token + ', k=' + VAPID.publicKey;
+}
+// Encrypt one message for one phone (aes128gcm content coding).
+function encryptPush(sub, text) {
+  const ua = Buffer.from(sub.p256dh, 'base64url'), auth = Buffer.from(sub.auth, 'base64url');
+  const ec = crypto.createECDH('prime256v1'), as = ec.generateKeys(), secret = ec.computeSecret(ua);
+  const hk = (ikm, salt, info, len) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, info, len));
+  const ikm = hk(secret, auth, Buffer.concat([Buffer.from('WebPush: info\0'), ua, as]), 32), salt = crypto.randomBytes(16);
+  const key = hk(ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16), nonce = hk(ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12);
+  const c = crypto.createCipheriv('aes-128-gcm', key, nonce);
+  const sealed = Buffer.concat([c.update(Buffer.concat([Buffer.from(text), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([as.length]), as, sealed]);
+}
+function pushOne(b, sub, msg) {
+  let body, u;
+  try { u = new URL(sub.endpoint); body = encryptPush(sub, JSON.stringify(msg)); } catch (e) { console.error('Push not sent:', e.message); return; }
+  const req = https.request({ hostname: u.hostname, path: u.pathname + u.search, method: 'POST', timeout: 10000,
+    headers: { 'content-type': 'application/octet-stream', 'content-encoding': 'aes128gcm', 'content-length': body.length, ttl: '1800', urgency: 'high', authorization: vapidAuth(sub.endpoint) } }, res => {
+    res.resume();
+    if (res.statusCode === 404 || res.statusCode === 410) { const n = b.subs.length; b.subs = b.subs.filter(x => x.endpoint !== sub.endpoint); if (b.subs.length !== n) saveSubs(b); } // that phone turned them off
+    else if (res.statusCode >= 400) console.error('Push refused: ' + res.statusCode + ' from ' + u.hostname);
+  });
+  req.on('timeout', () => req.destroy()); req.on('error', e => console.error('Push failed:', e.message));
+  req.end(body);
+}
+// Send to every signed-up phone on this board, or only to the ones signed in with the given cell numbers.
+function notify(b, phones, msg) {
+  const only = phones ? new Set(phones) : null;
+  msg.url = b.demo ? '/#demo' : '/';
+  for (const sub of b.subs) if (!only || (sub.phone && only.has(sub.phone))) pushOne(b, sub, msg);
+}
+// The same wording the in-app banner uses.
+function alertText(a, team) {
+  const hs = a.holes, n = hs.length, name = team.name || 'A team';
+  const big = hs.some(h => Math.abs(team.scores[h - 1] - PAR[h - 1]) > 1), two = hs[0] + ' and ' + hs[n - 1], span = 'holes ' + hs[0] + ' to ' + hs[n - 1];
+  if (a.kind === 'hot') {
+    if (n === 2) return { title: 'Heating up', body: name + ': ' + (big ? 'under par on back-to-back holes, ' : 'back-to-back birdies on ') + two + '.' };
+    return { title: 'On fire', body: name + ': ' + n + (big ? ' holes under par' : ' birdies') + ' in a row, ' + span + '.' + (n === 3 ? ' That\u2019s a turkey.' : '') };
+  }
+  const d = team.scores[hs[0] - 1] - PAR[hs[0] - 1];
+  if (n === 1) return { title: 'Choking', body: name + ': ' + (d === 2 ? 'double bogey' : d === 3 ? 'triple bogey' : d + ' over par') + ' on hole ' + hs[0] + '.' };
+  if (n === 2) return { title: 'Choking', body: name + ': ' + (big ? 'over par on back-to-back holes, ' : 'back-to-back bogeys on ') + two + '.' };
+  return { title: 'Full meltdown', body: name + ': ' + n + ' holes over par in a row, ' + span + '.' };
+}
+const pushHits = new Map();
+for (const b of Object.values(boards)) b.subs = loadSubs(b.subsFile);
+
 // ---------- actions ----------
 const actions = {
+  // Lock-screen notifications: hand out this server's public key, then keep each phone's subscription.
+  '/api/push/key'() { return { key: VAPID.publicKey }; },
+  '/api/push/subscribe'(b, req) {
+    if (!goodSub(b)) throw new Oops(400, 'This phone\u2019s notification details could not be read.');
+    if (limited(pushHits, ipOf(req), 30, 600000)) throw new Oops(429, 'Slow down a moment, then try again.');
+    if (!VAPID.site) { // remember the site's own address the first time; push services want to know who is sending
+      const host = String(req.headers.host || '').trim();
+      if (/^[a-z0-9.-]+$/i.test(host) && host.includes('.') && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) { VAPID.site = 'https://' + host; try { fs.writeFileSync(VAPID_FILE, JSON.stringify(VAPID), { mode: 0o600 }); } catch {} }
+    }
+    const phone = cleanPhone(b.phone) || null, old = cur.subs.find(x => x.endpoint === b.endpoint);
+    if (old) { old.p256dh = b.p256dh; old.auth = b.auth; old.phone = phone; }
+    else {
+      cur.subs.push({ endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth, phone, at: Date.now() });
+      if (cur.subs.length > MAX_SUBS) cur.subs = cur.subs.slice(-MAX_SUBS);
+    }
+    saveSubs(cur);
+    if (!old || b.test === true) pushOne(cur, cur.subs.find(x => x.endpoint === b.endpoint), { title: 'Notifications are on', body: 'You\u2019ll hear about chirps, comments on your card, and teams heating up or choking.', tag: 'hello', url: cur.demo ? '/#demo' : '/' });
+    return { ok: true };
+  },
+  '/api/push/unsubscribe'(b) {
+    const n = cur.subs.length; cur.subs = cur.subs.filter(x => x.endpoint !== b.endpoint);
+    if (cur.subs.length !== n) saveSubs(cur);
+    return { ok: true };
+  },
   '/api/demo/reset'(b, req) {
     if (!cur.demo) throw new Oops(404, 'Not found.');
     requireHost(req);
@@ -377,6 +498,7 @@ const actions = {
     if (last && last.from === from && last.team === t.id && last.hole === hole && last.text === text) return { ok: true, id: last.id }; // a double tap
     const c = { id: crypto.randomBytes(6).toString('hex'), team: t.id, hole, from, by, text, at: Date.now() };
     state.comments.push(c); if (state.comments.length > MAX_COMMENTS) state.comments = state.comments.slice(-MAX_COMMENTS);
+    if (from !== t.id) notify(cur, t.phones, { title: by + ' commented on your hole ' + hole, body: text.length > 140 ? text.slice(0, 137) + '...' : text, tag: 'comment-' + t.id + '-' + hole });
     changed(); return { ok: true, id: c.id };
   },
   '/api/host/comment/remove'(b, req) { requireHost(req); state.comments = state.comments.filter(c => c.id !== b.id); changed(); return { ok: true }; },
@@ -391,6 +513,9 @@ const actions = {
     const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole: holeOf(to), at: Date.now(), done: false };
     state.chirps.push(c);
     if (state.chirps.length > MAX_CHIRPS) { const old = new Set(state.chirps.slice(0, state.chirps.length - MAX_CHIRPS).map(x => x.id)); dropChirps(x => !old.has(x.id)); }
+    const where = c.hole ? 'hole ' + c.hole : 'the course';
+    notify(cur, to.phones, { title: 'Fireballs for your face', body: t.name + ' chirped you. ' + (state.cart.name || 'The cart') + ' is bringing Fireballs to you on ' + where + '.', tag: 'chirp-' + c.id });
+    if (state.cart.phone) notify(cur, [state.cart.phone], { title: 'New Fireball order', body: t.name + ' sent a round to ' + to.name + ' on ' + where + '.', tag: 'order-' + c.id });
     changed(); return { ok: true, id: c.id, hole: c.hole };
   },
   // The cart person (signed in with her cell number) or the host marks an order delivered.
@@ -470,7 +595,7 @@ const server = http.createServer((req, res) => {
   use(board);
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (url === '/' || url === '/index.html') return send(res, 200, req.method === 'HEAD' ? '' : PAGE, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-    if (FILES[url]) return send(res, 200, req.method === 'HEAD' ? '' : FILES[url].body, { 'content-type': FILES[url].type, 'cache-control': 'public, max-age=3600' });
+    if (FILES[url]) return send(res, 200, req.method === 'HEAD' ? '' : FILES[url].body, { 'content-type': FILES[url].type, 'cache-control': FILES[url].cache });
     if (url === '/api/health') return send(res, 200, { ok: true });
     if (url === '/api/state') return send(res, 200, publicState());
     if (url === '/api/events') {

@@ -33,3 +33,11 @@ Push a commit to `main`. The server picks it up within two minutes. Status: `cat
 - A cell number only links a phone to a team. No text message is sent and the number is not verified.
 - Anyone on a team can post that team's scores. The host can fix any score, add or remove teams and clear the board.
 - Starting a new tournament: sign in as host and use "Clear all scores", or remove the teams.
+
+## Lock-screen notifications
+
+Phones can turn on notifications from the Join tab (iPhones first add the app to the Home Screen). The server sends
+them itself with the standard Web Push protocol, no packages: `public/sw.js` shows them, and the server keeps its
+signing keys in `data/vapid.json` and each board's sign-ups in `data/push-main.json` and `data/push-demo.json`.
+Deleting `vapid.json` makes every phone sign up again. Everyone gets heating-up and choking alerts; chirps and
+comments go only to the team they are for, and Fireball orders to the cart's phone.
