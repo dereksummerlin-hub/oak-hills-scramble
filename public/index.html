@@ -809,27 +809,48 @@ function renderTeams(){
 }
 
 /* ---------- turkey: three birdies in a row, like three strikes in bowling ---------- */
-var AC=null;
-function unlockAudio(){ // called from the Post tap, so the gobble is allowed to play a moment later
-  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();}catch(e){}
+// The gobble is built here as a short sound file and played through an ordinary audio player, because iPhones mute
+// the other way of making sound (Web Audio) whenever the ring switch is on silent.
+var GOB=null,gobUnlocked=false,gobWanted=false;
+function gobbleWav(){
+  var sr=22050,n=Math.floor(sr*2.4),d=new Float32Array(n),i,k;
+  function tone(t0,dur,f0,f1,amp,ratio,square){
+    var ph=0,len=Math.floor(dur*sr),at=Math.floor(t0*sr);
+    for(var j=0;j<len&&at+j<n;j++){
+      var x=j/len,f=f0*Math.pow(f1/f0,x)*ratio;ph+=f/sr;
+      var p=ph%1,v=square?(p<0.5?1:-1):2*p-1,env=Math.min(1,x/0.12)*Math.min(1,(1-x)/0.2);
+      d[at+j]+=v*env*amp;
+    }
+  }
+  for(k=0;k<16;k++){ // sixteen quick gobbles sliding downhill
+    var top=560-k*20+(k%3===0?90:0),t0=0.05+k*0.07;
+    tone(t0,0.062,top,top*0.5,0.36,1,false);tone(t0,0.062,top,top*0.5,0.2,1.51,true);
+  }
+  var q=0.05+16*0.07+0.12; // then one long, wrong-sounding squawk up and back down
+  tone(q,0.34,150,980,0.36,1,false);tone(q,0.34,150,980,0.2,1.51,true);
+  tone(q+0.33,0.5,980,90,0.36,1,false);tone(q+0.33,0.5,980,90,0.2,1.51,true);
+  var y=0;for(i=0;i<n;i++){y+=0.4*(d[i]-y);d[i]=y;} // take the harsh edge off
+  var buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  function w(o,str){for(var c=0;c<str.length;c++)v.setUint8(o+c,str.charCodeAt(c));}
+  w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+  for(i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]*1.6))*32767,true);
+  return URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));
+}
+function unlockAudio(){ // called from the Post tap: phones only let a page play sound it was allowed to start by a tap
+  try{
+    if(!GOB){GOB=new Audio(gobbleWav());GOB.preload="auto";GOB.addEventListener("ended",function(){gobWanted=false;});}
+    if(gobUnlocked)return;
+    GOB.muted=true;
+    var p=GOB.play();
+    if(p&&p.then)p.then(function(){gobUnlocked=true;if(!gobWanted){GOB.pause();GOB.currentTime=0;}GOB.muted=false;},function(){GOB.muted=false;});
+  }catch(e){}
 }
 function gobble(){
-  if(!AC)return;
   try{
-    var t=AC.currentTime+0.06,out=AC.createGain(),f=AC.createBiquadFilter(),i;
-    f.type="bandpass";f.frequency.value=1000;f.Q.value=3;f.connect(out);out.connect(AC.destination);out.gain.value=0.9;
-    [["sawtooth",1],["square",1.51]].forEach(function(v){
-      var o=AC.createOscillator(),g=AC.createGain();o.type=v[0];o.connect(g);g.connect(f);g.gain.setValueAtTime(0.0001,t);
-      for(i=0;i<16;i++){ // sixteen quick gobbles sliding downhill
-        var s=t+i*0.07,top=(560-i*20+(i%3===0?90:0))*v[1];
-        o.frequency.setValueAtTime(top,s);o.frequency.exponentialRampToValueAtTime(top*0.5,s+0.055);
-        g.gain.setValueAtTime(0.0001,s);g.gain.exponentialRampToValueAtTime(0.5/v[1],s+0.01);g.gain.exponentialRampToValueAtTime(0.0001,s+0.06);
-      }
-      var q=t+16*0.07+0.12; // then one long, wrong-sounding squawk up and back down
-      o.frequency.setValueAtTime(150*v[1],q);o.frequency.exponentialRampToValueAtTime(980*v[1],q+0.32);o.frequency.exponentialRampToValueAtTime(90*v[1],q+0.75);
-      g.gain.setValueAtTime(0.0001,q);g.gain.exponentialRampToValueAtTime(0.5/v[1],q+0.05);g.gain.setValueAtTime(0.5/v[1],q+0.6);g.gain.exponentialRampToValueAtTime(0.0001,q+0.8);
-      o.start(t);o.stop(q+0.85);
-    });
+    if(!GOB)return;
+    gobWanted=true;GOB.muted=false;GOB.volume=1;GOB.currentTime=0;
+    var p=GOB.play();if(p&&p.catch)p.catch(function(){gobWanted=false;});
   }catch(e){}
 }
 function isBirdie(t,h){var v=score(t,h);return !!v&&v<PAR[h-1];}
