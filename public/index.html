@@ -618,7 +618,7 @@ function renderHeader(){
 /* ---------- leaderboard ---------- */
 function renderBoard(){
   var b=$("board"),n=$("boardNotice");b.textContent="";
-  n.hidden=!(S.loaded&&!S.live);
+  n.hidden=DEMO||!(S.loaded&&!S.live);
   n.textContent="Lost the live connection. These scores may be a little behind. Reconnecting.";
   b.append(el("div",{class:"bhead"},el("span",{text:"Pos"}),el("span",{text:"Team"}),el("span",{text:"To par"}),el("span",{text:"Thru"}),el("span",{text:"Tot"})));
   if(!S.teams.length){
@@ -1011,7 +1011,7 @@ function chirpPanel(t){
   var box=el("div",{class:"card2"}),todo=unchirped(t),mine=S.chirps.filter(function(c){return c.to===t.id||c.from===t.id;}).slice(-4).reverse();
   if(!todo.length&&!mine.length)return null;
   box.append(el("h3",{text:"Chirps"}));
-  if(!S.host||DEMO)todo.forEach(function(h){box.append(el("button",{type:"button",class:"btn ghost",onclick:function(){startChirp(t,h);}},"Chirp for your "+feat(score(t,h),PAR[h-1]).replace(/^an? /,"")+" on hole "+h));});
+  if(!S.host||DEMO)todo.slice(-2).reverse().forEach(function(h){box.append(el("button",{type:"button",class:"btn ghost",onclick:function(){startChirp(t,h);}},"Chirp for your "+feat(score(t,h),PAR[h-1]).replace(/^an? /,"")+" on hole "+h));});
   mine.forEach(function(c){
     var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";
     box.append(el("button",{type:"button",class:"chirprow",onclick:function(){showChirp(c);}},
