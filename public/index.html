@@ -191,7 +191,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .acol.r .votes{left:auto;right:58%}
 button.votes{cursor:pointer;-webkit-appearance:none;appearance:none;margin:0;-webkit-tap-highlight-color:transparent}
 button.votes::after{content:"";position:absolute;inset:-9px}
-button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;font-size:15px;line-height:24px;background:#c8281e;color:#fff}
+button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;font-size:15px;line-height:24px;background:#1f8a4c;color:#fff}
 .think{position:absolute;left:0;right:0;z-index:6;cursor:pointer;animation:think .2s ease-out}
 .think .cloud{position:relative;padding:22px 30px;text-align:center;font-weight:600;font-size:15px;line-height:1.35;color:#15241b}
 .think .cloud svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
@@ -1103,7 +1103,7 @@ function arena(A,B,na,nb,fa,fb,winner){
       think(row,vb,"+"+n+" means "+(n===1?"1 player has":n+" players have")+" voted for "+who+" to win it all. More votes, bigger turkey.");}});
     col.append(vb,svg);
     if(full){
-      // a second, red badge beside the bits: how many whole teams are all in
+      // a second, green badge beside the bits: how many whole teams are all in
       var words=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen"];
       var said="Ay, Dios m\u00edo! Major cojones on this gobbler with "+(words[full]||full)+" entire "+(full===1?"team":"teams")+" flickin\u2019 his giblets!";
       var nb=el("button",{type:"button",class:"votes bitsn","aria-label":full+(full===1?" whole team":" whole teams")+" all in. Tap for details.",text:"+"+full,onclick:function(e){e.stopPropagation();think(row,nb,said);}});
