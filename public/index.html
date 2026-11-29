@@ -92,10 +92,9 @@ table.sc{width:100%;min-width:300px;border-collapse:collapse;table-layout:fixed;
 .sc thead th:first-child{color:var(--green-ink)}
 .sc .tot{font-weight:700;background:var(--green-soft)}
 .sc .hc{color:var(--muted);font-size:12px}
-.sc thead th.ct{padding:2px 0;line-height:1.05}
-.sc thead th small{display:block;font-size:8px;font-weight:700;letter-spacing:.03em;color:#f2c24a}
-.sc thead th.sel small{color:#fff}
-.ckey{font-size:12px;color:var(--muted);font-weight:500}
+.sc thead th.ct{background:#f2c24a;border-color:#f2c24a;color:#15241b;padding:0}
+.sc thead th.ct button{display:block;width:100%;height:32px;border:0;background:none;padding:0;font:inherit;font-weight:700;color:inherit}
+.sc thead th.ct.sel{box-shadow:inset 0 0 0 3px var(--under)}
 .cnote{background:#fbf1d0;color:#6b4e00;border-radius:8px;padding:8px 10px;font-weight:600;font-size:15px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cnote{background:#3a2f0e;color:#f2c86b}}
 .sc th.sel{background:var(--under);border-color:var(--under)}
@@ -556,12 +555,7 @@ function mark(v,par){
   return el("span",{class:"mk "+c,text:v});
 }
 var CONTESTS=[["ctp","CTP","Closest to the Pin"],["ld","LD","Longest Drive"],["putt","PUTT","Putting Contest"]];
-function contestTag(h){var out=[];CONTESTS.forEach(function(c){if(S.contests[c[0]]===h)out.push(c[1]);});return out.join(" ");}
 function contestNames(h){var out=[];CONTESTS.forEach(function(c){if(S.contests[c[0]]===h)out.push(c[2]);});return out;}
-function contestKey(){ // one line under a scorecard saying which holes carry a contest
-  var parts=[];CONTESTS.forEach(function(c){if(S.contests[c[0]])parts.push(c[1]+" "+c[2]+", hole "+S.contests[c[0]]);});
-  return parts.length?el("p",{class:"ckey",text:"Skills contests: "+parts.join(" \u00b7 ")}):null;
-}
 function nine(t,start,label,o){
   // o.hcp adds the handicap row; o.pick(h) makes score cells tappable; o.sel is the chosen hole
   o=o||{};
@@ -569,8 +563,9 @@ function nine(t,start,label,o){
       cr=el("tr",null,el("td",{text:"Hcp"})),xr=el("tr",null,el("td",{text:"Score"})),h,pt=0,st=0,v;
   for(h=start;h<start+9;h++)(function(h){
     var on=o.sel===h;
-    var tag=contestTag(h);
-    hr.append(el("th",{class:(on?"sel":"")+(tag?" ct":"")||null},String(h),tag?el("small",{text:tag}):null));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
+    var cn=contestNames(h); // a contest hole gets a gold box; tapping it names the contest
+    hr.append(el("th",{class:((on?"sel":"")+(cn.length?" ct":"")).trim()||null},cn.length?el("button",{type:"button","aria-label":"Hole "+h+": "+cn.join(" and "),
+      onclick:function(){toast("Hole "+h+": "+cn.join(" and "));}},String(h)):String(h)));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
     cr.append(el("td",{class:"hc",text:HCP[h-1]}));
     if(!t)return;
     v=score(t,h);if(v)st+=v;
@@ -628,7 +623,7 @@ function renderBoard(){
       el("span",{class:"num",text:s.thru?s.strokes:MINUS})));
     if(open){
       var co={cm:function(h){return cmCount(t.id,h);},pick:function(h){openThread(t.id,h);}};
-      b.append(el("div",{class:"detail"},nine(t,1,"Out",co),nine(t,10,"In",co),contestKey(),el("p",{class:"muted",text:"Tap a hole to read or leave a comment."})));
+      b.append(el("div",{class:"detail"},nine(t,1,"Out",co),nine(t,10,"In",co),el("p",{class:"muted",text:"Tap a score to read or leave a comment. Gold holes are skills contests."})));
     }
   });
 }
@@ -717,7 +712,7 @@ function renderScore(t){
       el("div",{class:"muted",text:s.thru===18?"Round complete · "+s.strokes+" strokes":s.thru?"Thru "+s.thru+" · "+s.strokes+" strokes":"No holes posted yet"})),
     el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})));
   var opts={hcp:true,sel:h,pick:function(n){pickHole(t,n);renderTeam();},cm:function(n){return cmCount(t.id,n);}};
-  sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts),contestKey()));
+  sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts)));
   var busy=S.busy;
   sb.append(el("div",{class:"entry"},
     contestNames(h).length?el("div",{class:"cnote",text:contestNames(h).join(" and ")+" on this hole"}):null,
