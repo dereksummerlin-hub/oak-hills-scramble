@@ -185,6 +185,17 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .vs{text-align:center;font-family:var(--display);font-size:20px;font-weight:600;color:var(--muted);letter-spacing:.1em}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--green)}
+.turkey{position:fixed;inset:0;z-index:40;background:radial-gradient(circle at 50% 35%,#2f7a52,#12301f);display:flex;align-items:center;justify-content:center;padding:16px}
+.turkey-in{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;max-width:380px;text-align:center}
+.tk-big{font-family:var(--display);font-size:84px;font-weight:700;line-height:.9;color:#f2c24a;text-transform:uppercase;letter-spacing:.02em;animation:tkpop .5s cubic-bezier(.2,1.6,.4,1) both}
+.tk-sub{color:#f4f8f2;font-size:18px;font-weight:600}
+.tk-bird{width:min(70vw,300px);height:auto;align-self:center;overflow:visible}
+.tk-wob{transform-origin:150px 250px;animation:tkwob .32s ease-in-out infinite alternate}
+.tk-wat{transform-origin:194px 62px;animation:tkwat .16s ease-in-out infinite alternate}
+@keyframes tkwob{from{transform:rotate(-7deg) translateY(0)}to{transform:rotate(7deg) translateY(-10px)}}
+@keyframes tkwat{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}
+@keyframes tkpop{from{transform:scale(.2) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.tk-wob,.tk-wat,.tk-big{animation:none}}
 .sheet{position:fixed;inset:0;background:rgba(8,18,12,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:10px}
 .sheet-card{background:var(--surface);color:var(--ink);border-radius:14px;padding:16px;width:100%;max-width:520px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
 .sheet-card h2{font-size:26px}
@@ -431,6 +442,34 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
   </section>
   <button class="linkbtn" type="button" id="hostLink" style="align-self:center">Host sign-in</button>
 </main>
+<div id="turkey" class="turkey" hidden role="dialog" aria-modal="true" aria-label="Turkey! Three birdies in a row">
+  <div class="turkey-in">
+    <p class="tk-big">Turkey!</p>
+    <svg class="tk-bird" viewBox="0 0 300 300" aria-hidden="true">
+      <g class="tk-wob">
+        <path d="M118 262 l-10 26 m10 -26 l4 28 m-4 -28 l-22 20" fill="none" stroke="#e7a321" stroke-width="7" stroke-linecap="round"/>
+        <path d="M186 262 l-8 28 m8 -28 l10 26 m-10 -26 l24 18" fill="none" stroke="#e7a321" stroke-width="7" stroke-linecap="round"/>
+        <path d="M122 214 L116 262 M184 214 L188 262" stroke="#e7a321" stroke-width="8" stroke-linecap="round"/>
+        <ellipse cx="150" cy="176" rx="82" ry="66" fill="#f3b9a4" stroke="#1a2033" stroke-width="6"/>
+        <path d="M74 150 q-34 -6 -40 22 q24 10 46 -2 Z" fill="#f3b9a4" stroke="#1a2033" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M226 150 q34 -6 40 22 q-24 10 -46 -2 Z" fill="#f3b9a4" stroke="#1a2033" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M148 112 q-6 -40 6 -62 l30 6 q-6 30 4 58 Z" fill="#f3b9a4" stroke="#1a2033" stroke-width="6" stroke-linejoin="round"/>
+        <circle cx="170" cy="46" r="27" fill="#f3b9a4" stroke="#1a2033" stroke-width="6"/>
+        <path d="M194 42 l34 8 l-32 12 Z" fill="#eebb35" stroke="#1a2033" stroke-width="5" stroke-linejoin="round"/>
+        <path class="tk-wat" d="M190 62 q14 4 10 30 q-16 -4 -10 -30 Z" fill="#d5432f" stroke="#1a2033" stroke-width="4"/>
+        <circle cx="162" cy="38" r="11" fill="#fff" stroke="#1a2033" stroke-width="4"/><circle cx="182" cy="34" r="9" fill="#fff" stroke="#1a2033" stroke-width="4"/>
+        <circle cx="165" cy="40" r="3.5" fill="#1a2033"/><circle cx="180" cy="33" r="3" fill="#1a2033"/>
+        <path d="M156 18 l-4 -14 M168 14 l2 -13 M180 18 l8 -11" stroke="#1a2033" stroke-width="4" stroke-linecap="round"/>
+        <g fill="#d98f78"><circle cx="110" cy="160" r="3"/><circle cx="134" cy="150" r="3"/><circle cx="160" cy="158" r="3"/><circle cx="186" cy="150" r="3"/><circle cx="122" cy="186" r="3"/><circle cx="150" cy="194" r="3"/><circle cx="178" cy="184" r="3"/><circle cx="200" cy="176" r="3"/><circle cx="98" cy="186" r="3"/><circle cx="140" cy="216" r="3"/><circle cx="170" cy="212" r="3"/></g>
+        <path d="M70 196 q-26 6 -34 -10 M72 206 q-22 16 -38 6" fill="none" stroke="#e3733a" stroke-width="6" stroke-linecap="round"/>
+        <path d="M132 232 q18 10 36 0" fill="none" stroke="#1a2033" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <p class="tk-sub">Three birdies in a row. Gobble gobble.</p>
+    <button type="button" class="btn" id="turkeyClose">Gobble on</button>
+    <button type="button" class="linkbtn" id="turkeyAgain" style="align-self:center;color:#fff">Hear it again</button>
+  </div>
+</div>
 <div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog" aria-modal="true" aria-label="Chirp"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
@@ -700,6 +739,8 @@ function renderScore(t){
 }
 function saveHole(t,h,v){
   if(S.busy)return;
+  unlockAudio();
+  var wasBirdie=isBirdie(t,h);
   S.busy=true;renderTeam();
   var req=S.host?api("/api/host/score",{teamId:t.id,hole:h,strokes:v},true):api("/api/score",{phone:S.me.phone,hole:h,strokes:v});
   req.then(function(){
@@ -708,7 +749,9 @@ function saveHole(t,h,v){
     var merged={id:cur.id,name:cur.name,scores:sc};
     cur.scores=sc;
     if(v){var nx=nextOpen(merged,h);pickHole(merged,nx||h);toast("Hole "+h+" posted: "+v+" ("+nameOf(v,PAR[h-1])+")");
-      if((!S.host||DEMO)&&t.id===S.me.teamId&&v<PAR[h-1]&&chirpsLeft(merged)>0)setTimeout(function(){var me=teamById(t.id);if(me)startChirp(me);},400);}
+      var turkey=v<PAR[h-1]&&!wasBirdie&&t.id===S.me.teamId&&inTurkey(merged,h);
+      if(turkey)showTurkey();
+      if((!S.host||DEMO)&&t.id===S.me.teamId&&v<PAR[h-1]&&chirpsLeft(merged)>0)setTimeout(function(){var me=teamById(t.id);if(me)startChirp(me);},turkey?2500:400);}
     else {pickHole(merged,h);toast("Hole "+h+" cleared");}
     renderAll();
   },function(e){
@@ -757,6 +800,41 @@ function renderTeams(){
     box.append(card);
   });
 }
+
+/* ---------- turkey: three birdies in a row, like three strikes in bowling ---------- */
+var AC=null;
+function unlockAudio(){ // called from the Post tap, so the gobble is allowed to play a moment later
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();}catch(e){}
+}
+function gobble(){
+  if(!AC)return;
+  try{
+    var t=AC.currentTime+0.06,out=AC.createGain(),f=AC.createBiquadFilter(),i;
+    f.type="bandpass";f.frequency.value=1000;f.Q.value=3;f.connect(out);out.connect(AC.destination);out.gain.value=0.9;
+    [["sawtooth",1],["square",1.51]].forEach(function(v){
+      var o=AC.createOscillator(),g=AC.createGain();o.type=v[0];o.connect(g);g.connect(f);g.gain.setValueAtTime(0.0001,t);
+      for(i=0;i<16;i++){ // sixteen quick gobbles sliding downhill
+        var s=t+i*0.07,top=(560-i*20+(i%3===0?90:0))*v[1];
+        o.frequency.setValueAtTime(top,s);o.frequency.exponentialRampToValueAtTime(top*0.5,s+0.055);
+        g.gain.setValueAtTime(0.0001,s);g.gain.exponentialRampToValueAtTime(0.5/v[1],s+0.01);g.gain.exponentialRampToValueAtTime(0.0001,s+0.06);
+      }
+      var q=t+16*0.07+0.12; // then one long, wrong-sounding squawk up and back down
+      o.frequency.setValueAtTime(150*v[1],q);o.frequency.exponentialRampToValueAtTime(980*v[1],q+0.32);o.frequency.exponentialRampToValueAtTime(90*v[1],q+0.75);
+      g.gain.setValueAtTime(0.0001,q);g.gain.exponentialRampToValueAtTime(0.5/v[1],q+0.05);g.gain.setValueAtTime(0.5/v[1],q+0.6);g.gain.exponentialRampToValueAtTime(0.0001,q+0.8);
+      o.start(t);o.stop(q+0.85);
+    });
+  }catch(e){}
+}
+function isBirdie(t,h){var v=score(t,h);return !!v&&v<PAR[h-1];}
+// does hole h sit in a run of three straight birdies or better? (18 runs on into 1, for shotgun starts)
+function inTurkey(t,h){
+  function w(n){return ((n-1+18)%18)+1;}
+  for(var s=h-2;s<=h;s++)if(isBirdie(t,w(s))&&isBirdie(t,w(s+1))&&isBirdie(t,w(s+2)))return true;
+  return false;
+}
+function showTurkey(){$("turkey").hidden=false;gobble();try{navigator.vibrate&&navigator.vibrate([80,60,80,60,300]);}catch(e){}}
+$("turkeyClose").addEventListener("click",function(){$("turkey").hidden=true;});
+$("turkeyAgain").addEventListener("click",function(){unlockAudio();gobble();});
 
 /* ---------- chirps: each team gets one, earned with its first birdie, to use whenever ---------- */
 var chirpQ=[],chirpSeen={};
