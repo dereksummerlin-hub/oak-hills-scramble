@@ -188,7 +188,7 @@ function dropChirps(keep) {
 // The cart or beer person: gets the Fireball orders, and players pay her by Venmo.
 function cleanCart(c) {
   const price = Math.round(Number(c.price) * 100) / 100;
-  return { name: cleanName(c.name), phone: cleanPhone(c.phone) || '', venmo: cleanVenmo(c.venmo), price: price > 0 && price <= 1000 ? price : 0 };
+  return { name: cleanName(c.name), phone: cleanPhone(c.phone) || '', venmo: cleanVenmo(c.venmo), price: price > 0 && price <= 1000 ? price : 0, link: cleanLink(c.link) };
 }
 function isCart(phone) { return !!phone && !!state.cart.phone && phone === state.cart.phone; }
 // Turkeys: runs of three birdies (or better) in a row, like three strikes in bowling. 18 runs on into 1 for shotgun starts.
@@ -235,10 +235,16 @@ function voteSummary(t) {
   const ids = Object.keys(pv);
   return { pv, full: t.phones.length >= 2 && ids.length === 1 && pv[ids[0]] === t.phones.length ? ids[0] : null };
 }
+// A checkout link the host pastes in (a Stripe payment link, for example) so people can pay by Apple Pay or card.
+function cleanLink(v) {
+  const raw = String(v == null ? '' : v).trim(); if (!raw || raw.length > 300) return '';
+  let u; try { u = new URL(raw); } catch { return ''; }
+  return u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.') ? u.href : '';
+}
 function cleanFee(f) {
   const amount = Math.round(Number(f.amount) * 100) / 100;
   const venmo = String(f.venmo == null ? '' : f.venmo).trim().replace(/^@/, '');
-  return { amount: amount > 0 && amount <= 10000 ? amount : 0, per: f.per === 'team' ? 'team' : 'player', venmo: /^[A-Za-z0-9_-]{5,30}$/.test(venmo) ? venmo : '' };
+  return { amount: amount > 0 && amount <= 10000 ? amount : 0, per: f.per === 'team' ? 'team' : 'player', venmo: /^[A-Za-z0-9_-]{5,30}$/.test(venmo) ? venmo : '', link: cleanLink(f.link) };
 }
 function cleanText(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); }
 function cleanName(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30); }
@@ -556,6 +562,7 @@ const actions = {
     if (b.price !== '' && b.price != null && !(Number(b.price) >= 0 && Number(b.price) <= 1000)) throw new Oops(400, 'Enter the price as a dollar amount, like 20.');
     const ph = cleanPhone(b.phone);
     if (ph && teamOfPhone(ph)) throw new Oops(409, 'That cell number is already on a team. The cart needs its own number.');
+    if (b.link && !cleanLink(b.link)) throw new Oops(400, 'That payment link does not look right. Paste the whole link, starting with https://');
     state.cart = cleanCart(b); changed(); return { ok: true };
   },
   '/api/host/chirp/remove'(b, req) { requireHost(req); dropChirps(c => c.id !== b.id); changed(); return { ok: true }; },
@@ -576,7 +583,8 @@ const actions = {
     const raw = String(b.venmo == null ? '' : b.venmo).trim().replace(/^@/, '');
     if (raw && !/^[A-Za-z0-9_-]{5,30}$/.test(raw)) throw new Oops(400, 'That Venmo username does not look right. Use the name after the @, 5 to 30 letters, numbers, dashes or underscores.');
     if (b.amount !== '' && b.amount != null && !(Number(b.amount) >= 0 && Number(b.amount) <= 10000)) throw new Oops(400, 'Enter the fee as a dollar amount, like 100.');
-    state.fee = cleanFee({ amount: b.amount, per: b.per, venmo: raw }); changed(); return { ok: true };
+    if (b.link && !cleanLink(b.link)) throw new Oops(400, 'That payment link does not look right. Paste the whole link, starting with https://');
+    state.fee = cleanFee({ amount: b.amount, per: b.per, venmo: raw, link: b.link }); changed(); return { ok: true };
   },
   '/api/host/check'(b, req) { requireHost(req); return Object.assign({ ok: true, teams: hostTeams() }, hostInfo()); },
   // The host's cell number.

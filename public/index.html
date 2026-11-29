@@ -415,13 +415,15 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
     </div>
     <div class="card">
       <h2>Entry fee</h2>
-      <p class="muted">Shown on the Teams tab with a Venmo button. Venmo can't tell the app who has paid, so you mark teams paid below. Only you see who has paid.</p>
+      <p class="muted">Shown on the Teams tab with pay buttons. The payment happens in Venmo or on the checkout page, which can't tell the app who has paid, so you mark teams paid below. Only you see who has paid.</p>
       <form id="feeForm" novalidate style="display:flex;flex-direction:column;gap:12px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           <div class="field"><label for="feeAmount">Amount ($)</label><input id="feeAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="100"></div>
           <div class="field"><label for="feePer">Charged per</label><select id="feePer"><option value="player">Player</option><option value="team">Team</option></select></div>
         </div>
         <div class="field"><label for="feeVenmo">Your Venmo username</label><input id="feeVenmo" type="text" autocomplete="off" autocapitalize="off" placeholder="@your-username"></div>
+        <div class="field"><label for="feeLink">Apple Pay and card link (optional)</label><input id="feeLink" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://buy.stripe.com/..."></div>
+        <p class="muted">Paste a payment link from Stripe, priced at the fee above. Players get a Pay button that opens it.</p>
         <p id="feeErr" class="err" hidden></p>
         <button class="btn" type="submit">Save entry fee</button>
       </form>
@@ -448,6 +450,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
           <div class="field"><label for="cartVenmo">Her Venmo</label><input id="cartVenmo" type="text" autocomplete="off" autocapitalize="off" placeholder="@username"></div>
           <div class="field"><label for="cartPrice">Price for Fireball round ($)</label><input id="cartPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="20"></div>
         </div>
+        <div class="field"><label for="cartLink">Apple Pay and card link for a round (optional)</label><input id="cartLink" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://buy.stripe.com/..."></div>
         <p id="cartErr" class="err" hidden></p>
         <button class="btn" type="submit">Save cart details</button>
       </form>
@@ -707,6 +710,14 @@ function renderTeam(){
   if(S.host){note.textContent="Add a team in the Host tab first, then post scores here.";return;}
   note.append("This tab is the scorecard for players. Everything else is open to view without joining. ",el("button",{type:"button",class:"btn small",style:"margin-top:8px;display:block",onclick:function(){S.tab="join";renderAll();}},"Join the tournament"));
 }
+// The host's checkout link. For a Stripe payment link, tag it with the team so the payment shows who it was from.
+function payLink(link,ref){
+  try{var u=new URL(link);if(u.protocol!=="https:")return "";
+    if(/(^|\.)stripe\.com$/.test(u.hostname)&&ref&&/^[A-Za-z0-9_-]{1,200}$/.test(ref)&&!u.searchParams.has("client_reference_id"))u.searchParams.set("client_reference_id",ref);
+    return u.href;}catch(e){return "";}
+}
+// a readable tag for the host's payment records, like Turkey-Boys_ab12cd
+function teamRef(t){return (String(t.name||"Team").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60)||"Team")+"_"+String(t.id).replace(/[^A-Za-z0-9_-]/g,"");}
 function myTeam(){return S.me.teamId?teamById(S.me.teamId):null;}
 function appLink(){return location.origin+"/"+(DEMO?"#demo":"");}
 function inviteText(t,captain){
@@ -844,7 +855,7 @@ function renderTeams(){
   var fee=S.fee||{},has=fee.amount>0,teamFee=fee.per==="team"?fee.amount:fee.amount*4;
   if(has)box.append(el("div",{class:"notice",style:"background:var(--green-soft);color:var(--ink)"},
     "Entry fee: "+money(fee.amount)+" per "+fee.per+(fee.per==="player"?" ("+money(teamFee)+" a team)":"")+". "+
-    (fee.venmo?"Pay by Venmo to @"+fee.venmo+" from your team's card.":"The host will share how to pay.")));
+    (fee.link?"Pay with Apple Pay or a card"+(fee.venmo?", or by Venmo,":"")+" from your team\u2019s card.":fee.venmo?"Pay by Venmo to @"+fee.venmo+" from your team\u2019s card.":"The host will share how to pay.")));
   if(!S.teams.length){box.append(el("div",{class:"card"},el("p",{class:"muted",text:S.loaded?"No teams have registered yet. Tap Join to add yours.":"Loading teams"})));return;}
   S.teams.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(t){
     var mine=t.id===S.me.teamId,pl=t.players||[],list=el("ol",{class:"roster"}),i;
@@ -854,10 +865,14 @@ function renderTeams(){
         has&&S.host?el("span",{class:"pill "+(paid[t.id]?"ok":"due"),text:paid[t.id]?"Paid":"Fee due"}):el("span",{class:"pill",text:pl.length+" of 4"})),
       list);
     if(mine){
+      if(has&&fee.link&&payLink(fee.link,teamRef(t))){
+        card.append(el("a",{class:"btn",href:payLink(fee.link,teamRef(t)),target:"_blank",rel:"noopener"},"Pay entry fee \u00b7 "+money(fee.amount)+(fee.per==="player"?" a player":"")),
+          el("p",{class:"muted",text:"Opens a secure checkout page. Apple Pay and cards work there."+(fee.per==="player"?" Paying for more than one player? Change the quantity on that page.":"")}));
+      }
       if(has&&fee.venmo){
         var note="Turkey Bowl - "+String(t.name||"Team");
-        if(fee.per==="player")card.append(el("a",{class:"btn",href:venmoLink(fee.amount,note),target:"_blank",rel:"noopener"},"Pay my share · "+money(fee.amount)));
-        card.append(el("a",{class:"btn"+(fee.per==="player"?" ghost":""),href:venmoLink(teamFee,note),target:"_blank",rel:"noopener"},"Pay for the team · "+money(teamFee)));
+        if(fee.per==="player")card.append(el("a",{class:"btn"+(fee.link?" ghost":""),href:venmoLink(fee.amount,note),target:"_blank",rel:"noopener"},(fee.link?"Venmo my share · ":"Pay my share · ")+money(fee.amount)));
+        card.append(el("a",{class:"btn"+(fee.per==="player"||fee.link?" ghost":""),href:venmoLink(teamFee,note),target:"_blank",rel:"noopener"},(fee.link?"Venmo for the team · ":"Pay for the team · ")+money(teamFee)));
         card.append(el("p",{class:"muted",text:"Opens Venmo with the amount filled in. You confirm the payment there."}));
       }
       card.append(el("button",{type:"button",class:"linkbtn",onclick:function(){S.tab="join";renderAll();window.scrollTo(0,0);}},"Edit my team's players"));
@@ -999,8 +1014,12 @@ function chirpSent(t,x,hole){
   openSheet(function(c){
     c.append(el("h2",{text:"Order sent"}),
       el("p",{text:cartName()+" has the order: Fireballs for "+String(x.name||"them")+", delivered to "+holeText(hole)+"."}));
-    if(cart.venmo)c.append(el("a",{class:"btn",href:"https://venmo.com/"+encodeURIComponent(cart.venmo)+"?txn=pay"+(cart.price?"&amount="+cart.price:"")+"&note="+encodeURIComponent(note),target:"_blank",rel:"noopener"},
+    var cl=cart.link?payLink(cart.link,teamRef(t)):"";
+    if(cl)c.append(el("a",{class:"btn",href:cl,target:"_blank",rel:"noopener"},"Pay for the round"+(cart.price?" \u00b7 "+money(cart.price):"")),
+      el("p",{class:"muted",text:"Opens a secure checkout page. Apple Pay and cards work there."}));
+    if(cart.venmo)c.append(el("a",{class:"btn"+(cl?" ghost":""),href:"https://venmo.com/"+encodeURIComponent(cart.venmo)+"?txn=pay"+(cart.price?"&amount="+cart.price:"")+"&note="+encodeURIComponent(note),target:"_blank",rel:"noopener"},
         "Pay "+cartName()+(cart.price?" · "+money(cart.price):"")+" on Venmo"));
+    else if(cl){}
     else if(cart.phone)c.append(el("p",{class:"callout",text:"Pay "+cartName()+(cart.price?" "+money(cart.price):"")+" on Venmo. Search for her by cell number: "+prettyPhone(cart.phone)+"."}));
     else c.append(el("p",{class:"callout",text:"No cart number is set up yet, so flag down the cart and settle up in person."}));
     if(cart.phone)c.append(el("a",{class:"btn ghost",href:"sms:+1"+cart.phone+"?&body="+encodeURIComponent(note)},"Text "+cartName()+" too"));
@@ -1324,16 +1343,16 @@ function renderHost(){
   if(!S.host)return;
   var inp=$("evName");
   if(document.activeElement!==inp)inp.value=S.name||"";
-  var fa=$("feeAmount"),fv=$("feeVenmo"),fp=$("feePer"),act=document.activeElement;
-  if(act!==fa&&act!==fv&&act!==fp){fa.value=S.fee.amount?String(S.fee.amount):"";fv.value=S.fee.venmo?"@"+S.fee.venmo:"";fp.value=S.fee.per||"player";}
+  var fa=$("feeAmount"),fv=$("feeVenmo"),fp=$("feePer"),fl=$("feeLink"),act=document.activeElement;
+  if(act!==fa&&act!==fv&&act!==fp&&act!==fl){fa.value=S.fee.amount?String(S.fee.amount):"";fv.value=S.fee.venmo?"@"+S.fee.venmo:"";fp.value=S.fee.per||"player";fl.value=S.fee.link||"";}
   var cs=[["ctCtp","ctp"],["ctLd","ld"],["ctPutt","putt"]];
   cs.forEach(function(c){
     var sel=$(c[0]);
     if(!sel.options.length){sel.append(el("option",{value:"0",text:"None"}));for(var i=1;i<=18;i++)sel.append(el("option",{value:String(i),text:"Hole "+i+" (par "+PAR[i-1]+")"}));}
     if(document.activeElement!==sel)sel.value=String(S.contests[c[1]]||0);
   });
-  var cf=["cartName","cartPhone","cartVenmo","cartPrice"].map($);
-  if(cf.indexOf(document.activeElement)<0){var ct=S.cart||{};cf[0].value=ct.name||"";cf[1].value=ct.phone?prettyPhone(ct.phone):"";cf[2].value=ct.venmo?"@"+ct.venmo:"";cf[3].value=ct.price?String(ct.price):"";}
+  var cf=["cartName","cartPhone","cartVenmo","cartPrice","cartLink"].map($);
+  if(cf.indexOf(document.activeElement)<0){var ct=S.cart||{};cf[0].value=ct.name||"";cf[1].value=ct.phone?prettyPhone(ct.phone):"";cf[2].value=ct.venmo?"@"+ct.venmo:"";cf[3].value=ct.price?String(ct.price):"";cf[4].value=ct.link||"";}
   var box=$("hostTeams");box.textContent="";
   if(!S.teams.length){box.append(el("p",{class:"muted",text:"No teams yet."}));}
   var phones={},paidBy={};S.hostTeams.forEach(function(t){phones[t.id]=t.phones||[];paidBy[t.id]=t.paid===true;});
@@ -1395,13 +1414,13 @@ $("contestForm").addEventListener("submit",function(e){
 });
 $("cartForm").addEventListener("submit",function(e){
   e.preventDefault();var err=$("cartErr");
-  api("/api/host/cart",{name:$("cartName").value.trim(),phone:$("cartPhone").value.trim(),venmo:$("cartVenmo").value.trim(),price:$("cartPrice").value.trim().replace(/^\$/,"")},true).then(function(){
+  api("/api/host/cart",{name:$("cartName").value.trim(),phone:$("cartPhone").value.trim(),venmo:$("cartVenmo").value.trim(),price:$("cartPrice").value.trim().replace(/^\$/,""),link:$("cartLink").value.trim()},true).then(function(){
     err.hidden=true;document.activeElement&&document.activeElement.blur();toast("Cart details saved");
   },function(x){err.hidden=false;err.textContent=x.message;});
 });
 $("feeForm").addEventListener("submit",function(e){
   e.preventDefault();var err=$("feeErr");
-  api("/api/host/fee",{amount:$("feeAmount").value.trim().replace(/^\$/,""),per:$("feePer").value,venmo:$("feeVenmo").value.trim()},true).then(function(){
+  api("/api/host/fee",{amount:$("feeAmount").value.trim().replace(/^\$/,""),per:$("feePer").value,venmo:$("feeVenmo").value.trim(),link:$("feeLink").value.trim()},true).then(function(){
     err.hidden=true;document.activeElement&&document.activeElement.blur();toast("Entry fee saved");
   },function(x){err.hidden=false;err.textContent=x.message;});
 });
