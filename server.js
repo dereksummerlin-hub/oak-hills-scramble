@@ -32,25 +32,33 @@ function readPin() {
 const PIN = readPin();
 
 // ---------- data ----------
-let state = { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], cart: { name: '', phone: '', venmo: '', price: 0 } };
-try {
-  const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  if (raw && Array.isArray(raw.teams)) {
-    state.name = typeof raw.name === 'string' ? raw.name : '';
-    state.rev = Number(raw.rev) || 0;
-    state.fee = cleanFee(raw.fee || {});
-    state.cart = cleanCart(raw.cart || {});
-    if (Array.isArray(raw.chirps)) state.chirps = raw.chirps.map(c => ({ id: c.id, from: c.from, to: c.to, hole: Number(c.hole) || 0, at: Number(c.at) || 0, done: c.done === true, doneAt: c.doneAt || null })).filter(c => c && /^[0-9a-f]{16}$/.test(c.id) && state.teams.some(t => t.id === c.from) && state.teams.some(t => t.id === c.to)).slice(-MAX_CHIRPS);
-    if (raw.playoff) state.playoff = { a: raw.playoff.a || null, b: raw.playoff.b || null, winner: raw.playoff.winner || null };
-    state.teams = raw.teams.filter(t => t && typeof t.id === 'string').map(t => ({
-      id: t.id, name: String(t.name || 'Team').slice(0, 30),
-      phones: Array.isArray(t.phones) ? t.phones.filter(p => /^\d{10}$/.test(p)) : [],
-      scores: Array.from({ length: 18 }, (_, i) => validStrokes(t.scores && t.scores[i]) ? t.scores[i] : null),
-      players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null, venmo: cleanVenmo(t.venmo),
-      created: Number(t.created) || Date.now(),
-    }));
-  }
-} catch (e) { if (e.code !== 'ENOENT') console.error('Could not read saved scores, starting empty:', e.message); }
+// Two boards share this server: the real tournament, and a demo sandbox with made-up teams that anyone can play with.
+// `state` always points at the board the current request is for (see use()).
+let state = null;
+function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], cart: { name: '', phone: '', venmo: '', price: 0 } }; }
+function load(file) {
+  state = blank();
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (raw && Array.isArray(raw.teams)) {
+      state.name = typeof raw.name === 'string' ? raw.name : '';
+      state.rev = Number(raw.rev) || 0;
+      state.fee = cleanFee(raw.fee || {});
+      state.cart = cleanCart(raw.cart || {});
+      if (raw.playoff) state.playoff = { a: raw.playoff.a || null, b: raw.playoff.b || null, winner: raw.playoff.winner || null };
+      state.teams = raw.teams.filter(t => t && typeof t.id === 'string').map(t => ({
+        id: t.id, name: String(t.name || 'Team').slice(0, 30),
+        phones: Array.isArray(t.phones) ? t.phones.filter(p => /^\d{10}$/.test(p)) : [],
+        scores: Array.from({ length: 18 }, (_, i) => validStrokes(t.scores && t.scores[i]) ? t.scores[i] : null),
+        players: cleanPlayers(t.players), paid: t.paid === true, pick: typeof t.pick === 'string' ? t.pick : null, venmo: cleanVenmo(t.venmo),
+        created: Number(t.created) || Date.now(),
+      }));
+      // chirps are read after the teams, so ones naming a team that no longer exists can be dropped
+      if (Array.isArray(raw.chirps)) state.chirps = raw.chirps.map(c => ({ id: c.id, from: c.from, to: c.to, hole: Number(c.hole) || 0, at: Number(c.at) || 0, done: c.done === true, doneAt: c.doneAt || null })).filter(c => c && /^[0-9a-f]{16}$/.test(c.id) && state.teams.some(t => t.id === c.from) && state.teams.some(t => t.id === c.to)).slice(-MAX_CHIRPS);
+    }
+  } catch (e) { if (e.code !== 'ENOENT') console.error('Could not read ' + file + ', starting empty:', e.message); }
+  return state;
+}
 
 // The playoff is automatic: once every team that has started has posted all 18 holes, the top two are the finalists.
 // Ties are broken by matching scorecards: back nine, then last six, last three, then the 18th hole.
@@ -69,17 +77,43 @@ function tidyPlayoff() {
   if (po.winner !== po.a && po.winner !== po.b) po.winner = null;
   for (const t of state.teams) if (t.pick && t.pick !== po.a && t.pick !== po.b) t.pick = null;
 }
-tidyPlayoff();
-let saving = false, dirty = false;
-function save() {
-  dirty = true;
-  if (saving) return;
-  saving = true; dirty = false;
-  const tmp = FILE + '.tmp';
-  fs.writeFile(tmp, JSON.stringify(state), err => {
-    const done = e => { saving = false; if (e) console.error('Save failed:', e.message); if (dirty) save(); };
+const DEMO_FILE = path.join(DATA_DIR, 'demo.json');
+// The demo starts as a finished six-team tournament so the leaderboard, playoff and chirps all have something to show.
+function seedDemo() {
+  const card = list => { const sc = PAR.slice(); for (const h of list) { if (h > 0) sc[h - 1] -= 1; else sc[-h - 1] += 1; } return sc; };
+  const T = [
+    ["Fleetwood's Dad", ['Pete', 'Marcus', 'Ollie', 'Whit'], [1, 2, 4, 6, 8, 8, 10, 12, 14, 16, 17]],
+    ['Dan Lane', ['Dan', 'Rory', 'Jake', 'Sully'], [1, 3, 4, 7, 8, 10, 10, 12, 13, 16, 18]],
+    ['Turkey Boys', ['Pooter Bear', 'Big Ky', 'Cammo', 'Baby D'], [2, 6, 8, 10, 12, 14, 16, 18]],
+    ['The Mulligans', ['Ed', 'Vince', 'Ray', 'Hal'], [1, 8, 10, 12, 15, 17]],
+    ['Bogey Boys', ['Nick', 'Sal', 'Gus', 'Lou'], [8, 10, 12, -5, -15]],
+    ['Grip It & Sip It', ['Al', 'Bo', 'Cy', 'Dex'], [10, -3, -9, -14]],
+  ];
+  const st = blank();
+  st.teams = T.map((t, i) => ({ id: 'demo' + (i + 1), name: t[0], phones: ['203555010' + (i + 1)], players: t[1], scores: card(t[2]), paid: i < 4, pick: null, venmo: '', created: i + 1 }));
+  st.cart = { name: 'Jess', phone: '2035550199', venmo: '', price: 20 };
+  st.fee = { amount: 100, per: 'player', venmo: '' };
+  const picks = ['demo1', 'demo2', 'demo1', 'demo1', 'demo2', 'demo1'];
+  st.teams.forEach((t, i) => { t.pick = picks[i]; });
+  st.chirps = [{ id: '00000000000000d1', from: 'demo1', to: 'demo3', hole: 17, at: Date.now() - 9 * 60000, done: false, doneAt: null }];
+  return st;
+}
+const boards = {
+  main: { state: load(FILE), file: FILE, clients: new Set(), saving: false, dirty: false, demo: false },
+  demo: { state: fs.existsSync(DEMO_FILE) ? load(DEMO_FILE) : seedDemo(), file: DEMO_FILE, clients: new Set(), saving: false, dirty: false, demo: true },
+};
+let cur = boards.main;
+function use(name) { cur = name === 'demo' ? boards.demo : boards.main; state = cur.state; }
+use('demo'); tidyPlayoff(); use('main'); tidyPlayoff();
+function save(b = cur) {
+  b.dirty = true;
+  if (b.saving) return;
+  b.saving = true; b.dirty = false;
+  const tmp = b.file + '.tmp';
+  fs.writeFile(tmp, JSON.stringify(b.state), err => {
+    const done = e => { b.saving = false; if (e) console.error('Save failed:', e.message); if (b.dirty) save(b); };
     if (err) return done(err);
-    fs.rename(tmp, FILE, done);
+    fs.rename(tmp, b.file, done);
   });
 }
 function publicState() {
@@ -88,12 +122,11 @@ function publicState() {
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
 // ---------- live updates ----------
-const clients = new Set();
 function broadcast() {
   const msg = 'data: ' + JSON.stringify(publicState()) + '\n\n';
-  for (const res of clients) res.write(msg);
+  for (const res of cur.clients) res.write(msg);
 }
-setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000).unref();
+setInterval(() => { for (const b of Object.values(boards)) for (const res of b.clients) res.write(': ping\n\n'); }, 25000).unref();
 
 // ---------- helpers ----------
 function validStrokes(v) { return Number.isInteger(v) && v >= 1 && v <= 12; }
@@ -147,6 +180,7 @@ function limited(map, key, max, windowMs) {
 setInterval(() => { const now = Date.now(); for (const m of [hits, pinFails]) for (const [k, e] of m) if (e.reset < now) m.delete(k); }, 60000).unref();
 
 function requireHost(req) {
+  if (cur.demo) return; // the demo board is a sandbox: host controls are open there
   if (!PIN) throw new Oops(403, 'Host sign-in is not set up on this server.');
   const ip = ipOf(req), e = pinFails.get(ip);
   if (e && e.reset > Date.now() && e.n >= 8) throw new Oops(429, 'Too many wrong PINs. Wait ten minutes and try again.');
@@ -166,6 +200,10 @@ function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, ph
 
 // ---------- actions ----------
 const actions = {
+  '/api/demo/reset'() {
+    if (!cur.demo) throw new Oops(404, 'Not found.');
+    const rev = state.rev; cur.state = state = seedDemo(); state.rev = rev; changed(); return { ok: true };
+  },
   '/api/me'(b) {
     const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
     const t = teamOfPhone(p); return { teamId: t ? t.id : null, cart: isCart(p) };
@@ -305,16 +343,18 @@ function send(res, status, body, headers) {
 }
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
+  const board = req.headers['x-board'] === 'demo' || /(^|[?&])b=demo(&|$)/.test(req.url || '') ? 'demo' : 'main';
+  use(board);
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (url === '/' || url === '/index.html') return send(res, 200, req.method === 'HEAD' ? '' : PAGE, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
     if (FILES[url]) return send(res, 200, req.method === 'HEAD' ? '' : FILES[url].body, { 'content-type': FILES[url].type, 'cache-control': 'public, max-age=3600' });
     if (url === '/api/health') return send(res, 200, { ok: true });
     if (url === '/api/state') return send(res, 200, publicState());
     if (url === '/api/events') {
-      if (clients.size >= 1000) return send(res, 503, { error: 'Too many people connected. The board will refresh on its own.' });
+      if (cur.clients.size >= 1000) return send(res, 503, { error: 'Too many people connected. The board will refresh on its own.' });
       res.writeHead(200, Object.assign({ 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }, SECURITY));
       res.write('retry: 3000\n\ndata: ' + JSON.stringify(publicState()) + '\n\n');
-      clients.add(res); req.on('close', () => clients.delete(res)); return;
+      const mine = cur.clients; mine.add(res); req.on('close', () => mine.delete(res)); return;
     }
     return send(res, 404, { error: 'Not found.' });
   }
@@ -325,6 +365,7 @@ const server = http.createServer((req, res) => {
   req.on('data', c => { size += c.length; if (size > cap) { send(res, 413, { error: 'Too much data.' }); req.destroy(); } else parts.push(c); });
   req.on('end', () => {
     if (res.writableEnded) return;
+    use(board); // other requests may have run since this one started
     try {
       let body = {};
       if (size) { body = JSON.parse(Buffer.concat(parts).toString('utf8')); }
@@ -338,5 +379,5 @@ const server = http.createServer((req, res) => {
   });
 });
 server.listen(PORT, BIND, () => console.log('Oak Hills Scramble listening on ' + BIND + ':' + PORT + (PIN ? '' : ' (no host PIN set)')));
-function stop() { try { fs.writeFileSync(FILE, JSON.stringify(state)); } catch {} process.exit(0); }
+function stop() { for (const b of Object.values(boards)) { try { fs.writeFileSync(b.file, JSON.stringify(b.state)); } catch {} } process.exit(0); }
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
