@@ -75,7 +75,7 @@ p{margin:0}
 .bhead span:nth-child(n+3),.brow .num{text-align:center}
 .brow{width:100%;background:none;border:0;border-top:1px solid var(--line);min-height:56px;text-align:left}
 .brow .pos{font-family:var(--display);font-size:20px;font-weight:600;color:var(--muted)}
-.brow .name{font-weight:600;font-size:17px;overflow-wrap:anywhere;padding:8px 0}
+.brow .name{font-weight:600;font-size:17px;line-height:1.2;overflow-wrap:anywhere;padding:8px 0}
 .brow .name small{display:block;font-weight:500;font-size:12px;color:var(--green);letter-spacing:.04em;text-transform:uppercase}
 .num{font-family:var(--display);font-variant-numeric:tabular-nums;font-size:20px;font-weight:500}
 .topar{font-size:28px;font-weight:700}
@@ -131,7 +131,7 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
 .btn.danger{background:var(--under);color:#fff}
 .btn:disabled{opacity:.5;cursor:default}
 .linkbtn{background:none;border:0;padding:6px 0;color:var(--muted);text-decoration:underline;font-size:14px;align-self:flex-start}
-.field{display:flex;flex-direction:column}
+.field{display:flex;flex-direction:column;justify-content:flex-end}
 .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .err{color:var(--under);font-size:14px;font-weight:500}
@@ -159,7 +159,7 @@ input[type=text],input[type=tel],select{width:100%;height:50px;border:1.5px soli
 .rowbtns .btn.ghost{width:auto;flex:none}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;margin:0}
-.rules-head{padding:4px 2px}
+.rules-head{padding:4px 0}
 .rule{gap:10px}
 .rule h3{background:var(--green-soft);margin:-16px -16px 2px;padding:10px 16px;border-radius:10px 10px 0 0;color:var(--green)}
 .rule ul,.rule ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:7px}
@@ -177,6 +177,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .roster li{display:flex;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:17px;font-weight:500;overflow-wrap:anywhere}
 .roster li i{font-style:normal;font-family:var(--display);font-size:16px;color:var(--muted);width:14px;flex:none}
 .roster li.open{color:var(--muted);font-weight:400}
+.roster li:last-child{border-bottom:0;padding-bottom:0}
 .hostbtns{display:flex;flex-direction:column;gap:6px;flex:none}
 .final{gap:10px}
 .final.win{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
@@ -664,7 +665,7 @@ function renderJoin(){
       el("div",{class:"teamline"},el("div",null,el("div",{class:"tn",text:String(t.name||"Team")}),
         el("div",{class:"muted",text:"Cell ending "+S.me.phone.slice(-4)+" · "+(t.members===1?"1 phone":t.members+" phones")+" on this team"}))),
       el("div",{class:"field"},el("label",{for:"tname",text:"Team name"}),el("input",{id:"tname",type:"text",maxlength:"30",autocomplete:"off",value:String(t.name||"")})),
-      el("label",{for:"pl0",text:"Your four players"}),slots,
+      el("div",{class:"field"},el("label",{for:"pl0",text:"Your four players"}),slots),
       el("button",{type:"button",class:"btn ghost",onclick:function(){
         var names=[0,1,2,3].map(function(i){return $("pl"+i).value.trim();});
         var btn=this;btn.disabled=true;btn.textContent="Saving";
@@ -1021,7 +1022,7 @@ function renderPlayoff(){
     }
     box.append(c);return;
   }
-  box.append(el("p",{class:"muted",text:"Top two after 18 holes."+(po.deadHeat?" Second place was still tied after matching scorecards, so the host should settle who plays.":po.tiebreak?" The tie for a playoff spot was broken by matching scorecards: back nine, then last six, last three, then the 18th hole.":"")}));
+  box.append(el("p",{class:"muted",style:"margin-top:-6px",text:"Top two after 18 holes."+(po.deadHeat?" Second place was still tied after matching scorecards, so the host should settle who plays.":po.tiebreak?" The tie for a playoff spot was broken by matching scorecards: back nine, then last six, last three, then the 18th hole.":"")}));
   var backers={};backers[A.id]=[];backers[B.id]=[];
   S.teams.forEach(function(t){if(t.pick&&backers[t.pick])backers[t.pick].push(String(t.name||"Team"));});
   var total=backers[A.id].length+backers[B.id].length;
