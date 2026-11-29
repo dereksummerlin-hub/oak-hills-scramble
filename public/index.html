@@ -16,7 +16,7 @@
 /* Layout idea: a clubhouse scoreboard. Green masthead, one white board of rows, red numbers under par. Phone first, single column. */
 :root{
   --bg:#f1f4ee; --surface:#ffffff; --ink:#15241b; --muted:#5d6c62; --line:#d8dfd5;
-  --green:#1d5638; --green-ink:#f4f8f2; --green-soft:#e3ece3;
+  --green:#1d5638; --green-ink:#f4f8f2; --green-soft:#e3ece3; --mine:#d3efd9; --mine-ink:#1d5638;
   --under:#c0281d; --warn:#8a5a00; --warn-bg:#fbf1d8;
   --display:"Barlow Condensed","Arial Narrow",Impact,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -25,14 +25,14 @@
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0e1612; --surface:#17221c; --ink:#e7efe8; --muted:#98a89d; --line:#2a3a30;
-    --green:#1f5d3d; --green-ink:#f1f7f0; --green-soft:#1f2f26;
+    --green:#1f5d3d; --green-ink:#f1f7f0; --green-soft:#1f2f26; --mine:#214a31; --mine-ink:#a5e0b6;
     --under:#ff7466; --warn:#f2c86b; --warn-bg:#33290f;
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0e1612; --surface:#17221c; --ink:#e7efe8; --muted:#98a89d; --line:#2a3a30;
-  --green:#1f5d3d; --green-ink:#f1f7f0; --green-soft:#1f2f26;
+  --green:#1f5d3d; --green-ink:#f1f7f0; --green-soft:#1f2f26; --mine:#214a31; --mine-ink:#a5e0b6;
   --under:#ff7466; --warn:#f2c86b; --warn-bg:#33290f;
   color-scheme:dark;
 }
@@ -72,6 +72,8 @@ p{margin:0}
 /* leaderboard */
 .board{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .bhead,.brow{display:grid;grid-template-columns:38px minmax(0,1fr) 58px 46px 44px;align-items:center;gap:4px;padding:0 12px}
+.brow.mine{background:var(--mine);box-shadow:inset 5px 0 0 var(--mine-ink)}
+.brow.mine .name small{color:var(--mine-ink)}
 .bhead{background:var(--green-soft);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);height:32px}
 .bhead span:nth-child(n+3),.brow .num{text-align:center}
 .brow{width:100%;background:none;border:0;border-top:1px solid var(--line);min-height:56px;text-align:left}
@@ -645,10 +647,10 @@ function renderBoard(){
     b.append(el("div",{class:"empty",text:!S.loaded?"Loading the board":"No teams yet. Tap Join to put yours on the board."}));return;
   }
   ranked().forEach(function(r){
-    var t=r.t,s=r.s,open=S.open===t.id,mine=t.id===S.me.teamId&&!S.host;
+    var t=r.t,s=r.s,open=S.open===t.id,mine=t.id===S.me.teamId;
     var ncm=cmCount(t.id,0);
     var name=el("span",{class:"name"},String(t.name||"Team"),mine?el("small",{text:"Your team"}):null,ncm?el("em",{text:ncm+(ncm===1?" comment":" comments")}):null);
-    b.append(el("button",{class:"brow",type:"button","aria-expanded":open?"true":"false",
+    b.append(el("button",{class:"brow"+(mine?" mine":""),type:"button","aria-expanded":open?"true":"false",
       onclick:function(){S.open=open?null:t.id;renderBoard();}},
       el("span",{class:"pos",text:r.pos}),name,
       el("span",{class:"num topar"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS}),
