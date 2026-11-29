@@ -47,10 +47,3 @@ comments go only to the team they are for, and Fireball orders to the cart's pho
 The host signs in on the Join tab with their own cell number, like every player. The number is set in the Host tab
 and kept in `data/host.json`, never in this repository. The first time it is used on a device the host confirms it is
 them with the host PIN. The device is then remembered. The host PIN and the private host link keep working as a way in.
-
-## Payments
-
-The app never moves money itself. It shows buttons that open Venmo with the amount filled in, and, when the host has
-pasted a checkout link in the Host tab (a Stripe payment link, for example), a button that opens that page so people
-can pay by Apple Pay or card. Stripe links are tagged with the team's name so the host can match payments to teams.
-The host still marks teams paid by hand.
