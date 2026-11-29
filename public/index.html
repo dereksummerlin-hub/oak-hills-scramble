@@ -182,6 +182,16 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .final{gap:10px}
 .final.win{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
 .final .big{font-family:var(--display);font-size:40px;font-weight:700;line-height:.9}
+.arena{display:flex;align-items:flex-end;justify-content:center;gap:4px;padding-top:30px;min-height:90px}
+.acol{position:relative;min-width:40px;display:flex}
+.acol.out{opacity:.35}
+.abird{display:block;width:100%;height:auto;overflow:visible}
+.acol.r .abird{transform:scaleX(-1)}
+.votes{position:absolute;top:-26px;left:58%;min-width:30px;height:30px;padding:0 6px;border-radius:15px;background:#f2c24a;color:#15241b;border:2px solid #15241b;font-family:var(--display);font-size:18px;font-weight:700;line-height:26px;text-align:center;white-space:nowrap;z-index:1}
+.acol.r .votes{left:auto;right:58%}
+.anames{display:flex;justify-content:space-between;gap:12px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;line-height:1.1}
+.anames span{overflow-wrap:anywhere}
+.anames span:last-child{text-align:right}
 .vs{text-align:center;font-family:var(--display);font-size:20px;font-weight:600;color:var(--muted);letter-spacing:.1em}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--green)}
@@ -1011,6 +1021,21 @@ function renderCart(){
 }
 
 /* ---------- playoff ---------- */
+// Two turkeys squaring off, each as wide as its share of the picks: 8 picks against 2 makes one four times the other.
+function arena(A,B,na,nb,winner){
+  var src=document.querySelector(".tk-bird"),row=el("div",{class:"arena"});
+  function bird(t,n,other,right){
+    var col=el("div",{class:"acol"+(right?" r":"")+(winner&&winner!==t.id?" out":"")}),svg=src.cloneNode(true);
+    svg.setAttribute("class","abird");svg.removeAttribute("aria-hidden");svg.setAttribute("role","img");
+    svg.setAttribute("aria-label",String(t.name||"Team")+": "+n+(n===1?" pick":" picks"));
+    col.style.flex=(n+other?n:1)+" 1 0";                       // width in proportion to picks; equal when nobody has picked
+    col.append(el("span",{class:"votes",text:"+"+n}),svg);
+    return col;
+  }
+  row.append(bird(A,na,nb,false),bird(B,nb,na,true));
+  return el("div",{class:"card"},row,
+    el("div",{class:"anames"},el("span",{text:String(A.name||"Team")}),el("span",{text:String(B.name||"Team")})));
+}
 function renderPlayoff(){
   var box=$("playoffBox");
   if(box.contains(document.activeElement)&&document.activeElement.tagName==="SELECT")return;
@@ -1053,7 +1078,7 @@ function renderPlayoff(){
     }},won?"Undo champion":"Declare champion"));
     return card;
   }
-  box.append(side(A),el("div",{class:"vs",text:"VS"}),side(B));
+  box.append(arena(A,B,backers[A.id].length,backers[B.id].length,po.winner),side(A),el("div",{class:"vs",text:"VS"}),side(B));
   if(!po.winner&&!me&&!S.host)box.append(el("p",{class:"muted",text:"Join a team to make a pick."}));
 }
 
