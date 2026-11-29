@@ -845,6 +845,8 @@ var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps")||"{}")||{};}catch(e){}
 function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
 function closeSheet(){S.thread=null;$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
+// tapping the dimmed area outside a pop-up closes it, the same as its Close link
+$("sheet").addEventListener("click",function(e){if(e.target===this)closeSheet();});
 function chirpsUsed(t){return S.chirps.filter(function(c){return c.from===t.id;}).length;}
 var MAX_CHIRPS=2; // per team, all day
 function chirpsLeft(t){return Math.max(0,Math.min(MAX_CHIRPS,turkeyCount(t))-chirpsUsed(t));}
