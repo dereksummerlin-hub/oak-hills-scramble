@@ -314,8 +314,10 @@ const actions = {
     const p = cleanPhone(b.phone); const t = p && teamOfPhone(p);
     if (!t) throw new Oops(403, 'Join a team first.');
     const to = teamById(String(b.to || '')); if (!to || to.id === t.id) throw new Oops(400, 'Pick another team to chirp.');
-    const earned = turkeys(t), used = state.chirps.filter(c => c.from === t.id).length;
-    if (used >= earned) throw new Oops(409, earned ? 'You have used every chirp you earned. Three more birdies in a row earns another.' : 'A chirp is earned with three birdies in a row.');
+    const MAX_TEAM_CHIRPS = 2; // per team, all day
+    const earned = Math.min(MAX_TEAM_CHIRPS, turkeys(t)), used = state.chirps.filter(c => c.from === t.id).length;
+    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has used both of its chirps.');
+    if (used >= earned) throw new Oops(409, earned ? 'You have used the chirp you earned. Another turkey earns your second.' : 'A chirp is earned with three birdies in a row.');
     const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole: holeOf(to), at: Date.now(), done: false };
     state.chirps.push(c);
     if (state.chirps.length > MAX_CHIRPS) { const old = new Set(state.chirps.slice(0, state.chirps.length - MAX_CHIRPS).map(x => x.id)); dropChirps(x => !old.has(x.id)); }
