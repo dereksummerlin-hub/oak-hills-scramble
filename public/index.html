@@ -182,15 +182,24 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 .final{gap:10px}
 .final.win{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
 .final .big{font-family:var(--display);font-size:40px;font-weight:700;line-height:.9}
-.arena{display:flex;align-items:flex-end;justify-content:center;gap:4px;padding-top:30px;min-height:90px}
+.arena{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:4px;padding-top:30px;min-height:90px}
 .acol{position:relative;min-width:40px;display:flex}
 .acol.out{opacity:.35}
 .abird{display:block;width:100%;height:auto;overflow:visible}
 .acol.r .abird{transform:scaleX(-1)}
 .votes{position:absolute;top:-26px;left:58%;min-width:30px;height:30px;padding:0 6px;border-radius:15px;background:#f2c24a;color:#15241b;border:2px solid #15241b;font-family:var(--display);font-size:18px;font-weight:700;line-height:26px;text-align:center;white-space:nowrap;z-index:1}
 .acol.r .votes{left:auto;right:58%}
-button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;font-size:15px;line-height:24px;background:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
-button.votes.bitsn::after{content:"";position:absolute;inset:-9px}
+button.votes{cursor:pointer;-webkit-appearance:none;appearance:none;margin:0;-webkit-tap-highlight-color:transparent}
+button.votes::after{content:"";position:absolute;inset:-9px}
+button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;font-size:15px;line-height:24px;background:#c8281e;color:#fff}
+.think{position:absolute;left:0;right:0;z-index:6;cursor:pointer;animation:think .2s ease-out}
+.think .cloud{position:relative;padding:22px 30px;text-align:center;font-weight:600;font-size:15px;line-height:1.35;color:#15241b}
+.think .cloud svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+.think .cloud span{position:relative}
+.think .dots{position:relative;height:36px}
+.think .dots i{position:absolute;border-radius:50%;background:#fff;border:2.5px solid #15241b;box-sizing:border-box}
+@keyframes think{from{opacity:0;transform:translateY(8px) scale(.94)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.think{animation:none}}
 .anames{display:flex;justify-content:space-between;gap:12px;font-family:var(--display);font-size:17px;font-weight:600;text-transform:uppercase;line-height:1.1}
 .anames span{overflow-wrap:anywhere}
 .anames span:last-child{text-align:right}
@@ -1067,6 +1076,19 @@ function renderCart(){
 /* ---------- playoff ---------- */
 // Two turkeys squaring off, each as wide as its share of the players' votes: 8 votes against 2 makes one four times the other.
 // Every whole team that is all in on a finalist makes that turkey's bits bigger.
+// A cartoon thought bubble that floats up from whichever badge was tapped. Tap anywhere to pop it.
+var CLOUD='<svg viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true"><path d="M22 17 A20.3 20.3 0 0 1 54 10 A21.1 21.1 0 0 1 88 8 A21.1 21.1 0 0 1 122 8 A18.6 18.6 0 0 1 152 10 A18.1 18.1 0 0 1 180 18 A21.2 21.2 0 0 1 192 50 A21.2 21.2 0 0 1 180 82 A19.2 19.2 0 0 1 150 90 A19.9 19.9 0 0 1 118 92 A21.1 21.1 0 0 1 84 92 A19.9 19.9 0 0 1 52 90 A19.1 19.1 0 0 1 22 83 A22.2 22.2 0 0 1 8 50 A22.2 22.2 0 0 1 22 17Z" fill="#fff" stroke="#15241b" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>',thinkT=null;
+function unthink(){clearTimeout(thinkT);var o=document.querySelector(".think");if(o)o.remove();document.removeEventListener("click",unthink);}
+function think(row,badge,msg){
+  var same=row.querySelector(".think"),was=same&&same.from===badge;unthink();if(was)return; // tapping the same badge again pops it
+  var rr=row.getBoundingClientRect(),br=badge.getBoundingClientRect(),cx=br.left+br.width/2-rr.left;
+  var cloud=el("div",{class:"cloud"}),dots=el("div",{class:"dots"}),box=el("div",{class:"think",role:"status"},cloud,dots);
+  cloud.innerHTML=CLOUD;cloud.append(el("span",{text:msg}));
+  var lean=cx>rr.width/2?-1:1; // the trail drifts in toward the middle of the cloud
+  [[14,0,9],[10,16,4],[7,28,0]].forEach(function(d){var i=el("i");i.style.width=i.style.height=d[0]+"px";i.style.top=d[1]+"px";i.style.left=(cx-d[0]/2+lean*d[2])+"px";dots.append(i);});
+  box.style.bottom=(rr.bottom-br.top+3)+"px";box.from=badge;row.append(box);
+  thinkT=setTimeout(unthink,9000);setTimeout(function(){document.addEventListener("click",unthink);},0);
+}
 function arena(A,B,na,nb,fa,fb,winner){
   var src=document.querySelector(".tk-bird"),row=el("div",{class:"arena"});
   function bird(t,n,other,full,right){
@@ -1076,12 +1098,15 @@ function arena(A,B,na,nb,fa,fb,winner){
     var bits=svg.querySelector(".tk-bits"),k=Math.min(4,1+full*0.5);
     if(bits&&k>1){bits.setAttribute("transform","translate(150.5 243) scale("+k+") translate(-150.5 -243)");bits.setAttribute("stroke-width",String(Math.round(50/k)/10));}
     col.style.flex=(n+other?n:1)+" 1 0";      // width in proportion to votes; equal when nobody has voted
-    col.append(el("span",{class:"votes",text:"+"+n}),svg);
+    var who=String(t.name||"this team");
+    var vb=el("button",{type:"button",class:"votes","aria-label":n+(n===1?" vote":" votes")+" for "+who+". Tap for what it means.",text:"+"+n,onclick:function(e){e.stopPropagation();
+      think(row,vb,"+"+n+" means "+(n===1?"1 player has":n+" players have")+" voted for "+who+" to win it all. More votes, bigger turkey.");}});
+    col.append(vb,svg);
     if(full){
-      // a second badge beside the bits: how many whole teams are all in
+      // a second, red badge beside the bits: how many whole teams are all in
       var words=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen"];
       var said="Ay, Dios m\u00edo! Major cojones on this gobbler with "+(words[full]||full)+" entire "+(full===1?"team":"teams")+" flickin\u2019 his giblets!";
-      var nb=el("button",{type:"button",class:"votes bitsn","aria-label":full+(full===1?" whole team":" whole teams")+" all in. Tap for details.",text:"+"+full,onclick:function(){toast(said,7000);}});
+      var nb=el("button",{type:"button",class:"votes bitsn","aria-label":full+(full===1?" whole team":" whole teams")+" all in. Tap for details.",text:"+"+full,onclick:function(e){e.stopPropagation();think(row,nb,said);}});
       var x=(150.5+15*k)/3+"%";nb.style.top=(243+9*k)/3+"%";
       if(right){nb.style.left="auto";nb.style.right=x;}else{nb.style.right="auto";nb.style.left=x;}
       col.append(nb);
