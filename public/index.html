@@ -175,9 +175,14 @@ body.course-mode #view-course{gap:10px}
 #courseBox{padding:10px;gap:8px;min-height:380px}
 .mapwrap{position:relative;flex:1 1 auto;min-height:0;border-radius:10px;overflow:hidden;background:var(--green-soft)}
 .mapwrap .hmap{position:absolute;inset:0}
+.maptouch{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+.zoomer{position:absolute;top:8px;right:6px;display:flex;flex-direction:column;gap:6px}
+.zoomer button{width:44px;height:40px;border:0;border-radius:10px;background:var(--surface);color:var(--ink);font-size:24px;font-weight:600;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.25);opacity:.94}
+.zoomer button.wide{font-family:var(--display);font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+.zoomer button:disabled{opacity:.45}
 .mapnav{position:absolute;top:50%;margin-top:-24px;width:44px;height:48px;border:0;border-radius:10px;background:var(--surface);color:var(--ink);font-size:30px;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.25);opacity:.92}
 .mapnav.l{left:6px}.mapnav.r{right:6px}
-.mapnote{position:absolute;top:8px;left:8px;right:8px;background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:13px;font-weight:500}
+.mapnote{position:absolute;top:8px;left:8px;right:60px;background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:13px;font-weight:500}
 .mapback{position:absolute;bottom:8px;right:8px;height:36px;border:0;border-radius:18px;padding:0 14px;background:var(--green);color:var(--green-ink);font-weight:600;font-size:14px}
 .mapcredit{position:absolute;left:6px;bottom:4px;font-size:10px;color:var(--ink);opacity:.7;text-decoration:none}
 .cbar{display:flex;gap:6px}
@@ -841,6 +846,7 @@ function dogleg(h){
   }
   return null;
 }
+var MAPT=null; // how the map on screen was drawn, for taps, drags and the zoom buttons
 function holeMap(h,W,H){
   var line=holeLine(h),a=line[0],b=line[line.length-1];
   var r=Math.PI/2-Math.atan2(b[1]-a[1],b[0]-a[0]),cs=Math.cos(r),sn=Math.sin(r);
@@ -848,9 +854,14 @@ function holeMap(h,W,H){
   var rl=line.map(rot),x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   rl.forEach(function(p){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});
   x0-=30;x1+=30;y0-=20;y1+=30; // metres of margin round the hole: sides, behind the tee, behind the green
-  var sc=Math.min(W/(x1-x0),H/(y1-y0)),vw=W/sc,vh=H/sc,X0=(x0+x1)/2-vw/2,Y0=(y0+y1)/2-vh/2;
+  var sc0=Math.min(W/(x1-x0),H/(y1-y0)),v=S.view&&S.view.h===h?S.view:{z:1,px:0,py:0};
+  v.z=Math.max(1,Math.min(8,v.z));if(v.z===1){v.px=0;v.py=0;}
+  v.px=Math.max(-(x1-x0)/2,Math.min((x1-x0)/2,v.px));v.py=Math.max(-(y1-y0)/2,Math.min((y1-y0)/2,v.py)); // keep the hole in sight
+  var sc=sc0*v.z,vw=W/sc,vh=H/sc,X0=(x0+x1)/2+v.px-vw/2,Y0=(y0+y1)/2+v.py-vh/2;
+  MAPT={h:h,sc:sc,sc0:sc0,H:H,W:W,greenY:rot(b)[1]-(y0+y1)/2,unpx:null};
   function px(p){var q=rot(p);return [(q[0]-X0)*sc,H-(q[1]-Y0)*sc];}
   function unpx(x,y){var qx=x/sc+X0,qy=(H-y)/sc+Y0;return [a[0]+qx*cs+qy*sn,a[1]-qx*sn+qy*cs];} // screen point back to the map
+  MAPT.unpx=unpx;MAPT.px=px;
   function inView(p){var q=rot(p);return q[0]>X0-25&&q[0]<X0+vw+25&&q[1]>Y0-25&&q[1]<Y0+vh+25;}
   function str(pts){return pts.map(function(p){var q=px(p);return q[0].toFixed(1)+","+q[1].toFixed(1);}).join(" ");}
   var g=sv("svg",{class:"hmap",viewBox:"0 0 "+W+" "+H,width:W,height:H,role:"img","aria-label":"Map of hole "+h+", tee at the bottom and green at the top"});
@@ -907,11 +918,6 @@ function holeMap(h,W,H){
     label(pp,tx,-3,d1+(live?" from you":" from tee"),"pt").setAttribute("text-anchor",anchor);
     label(pp,tx,11,d2+" to green","pt").setAttribute("text-anchor",anchor);
   }
-  g.addEventListener("click",function(e){
-    var box=g.getBoundingClientRect(),x=(e.clientX-box.left)*W/box.width,y=(e.clientY-box.top)*H/box.height;
-    if(S.pin&&S.pin.h===h){var o=px(S.pin.p);if(Math.hypot(o[0]-x,o[1]-y)<22){S.pin=null;renderCourse();return;}}
-    S.pin={h:h,p:unpx(x,y)};renderCourse();
-  });
   return g;
 }
 var gpsWatch=null,gpsDrawn=0;
@@ -929,7 +935,59 @@ function gpsStart(){
   },{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
 }
 function gpsStop(){if(gpsWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;S.gps=null;}
+function redrawMap(){ // just the drawing, so a pinch or drag in progress is not interrupted
+  var wrap=document.querySelector("#courseBox .mapwrap"),old=wrap&&wrap.querySelector("svg");
+  if(!old||!S.shownHole)return;
+  old.replaceWith(holeMap(S.shownHole,Math.max(200,Math.round(wrap.clientWidth)),Math.max(200,Math.round(wrap.clientHeight))));
+}
+function zoomBy(h,f){
+  var v=S.view&&S.view.h===h?S.view:{h:h,z:1,px:0,py:0};
+  v.z=Math.max(1,Math.min(8,v.z*f));S.view=v.z>1.01?v:null;renderCourse();
+}
+var GEST=null;
+function mapGestures(layer,h){
+  var pts={},start=null,raf=0;
+  function n(){return Object.keys(pts).length;}
+  function spread(){var k=Object.keys(pts);return Math.hypot(pts[k[0]].x-pts[k[1]].x,pts[k[0]].y-pts[k[1]].y)||1;}
+  function begin(){
+    var v=S.view&&S.view.h===h?S.view:{h:h,z:1,px:0,py:0},k=Object.keys(pts);
+    start={z:v.z,px:v.px,py:v.py,x:pts[k[0]].x,y:pts[k[0]].y,d:k.length>1?spread():0,sc:MAPT.sc,moved:start?start.moved:false};
+  }
+  function draw(){raf=0;redrawMap();}
+  layer.addEventListener("pointerdown",function(e){
+    try{layer.setPointerCapture(e.pointerId);}catch(x){}
+    pts[e.pointerId]={x:e.clientX,y:e.clientY};GEST=Date.now();start=n()===1?null:start;begin();
+  });
+  layer.addEventListener("pointermove",function(e){
+    if(!pts[e.pointerId]||!start)return;
+    pts[e.pointerId]={x:e.clientX,y:e.clientY};
+    var k=Object.keys(pts),v=S.view&&S.view.h===h?S.view:{h:h,z:1,px:0,py:0};
+    if(k.length>1){v.z=Math.max(1,Math.min(8,start.z*spread()/start.d));start.moved=true;S.view=v;}
+    else{
+      var dx=e.clientX-start.x,dy=e.clientY-start.y;
+      if(Math.hypot(dx,dy)>8)start.moved=true;
+      if(start.moved&&v.z>1){v.px=start.px-dx/start.sc;v.py=start.py+dy/start.sc;S.view=v;}
+    }
+    if(start.moved&&!raf)raf=requestAnimationFrame(draw);
+  });
+  function end(e){
+    if(!pts[e.pointerId])return;
+    var was=start,last=pts[e.pointerId];delete pts[e.pointerId];
+    if(n()){begin();return;}
+    GEST=null;start=null;
+    if(was&&!was.moved&&e.type==="pointerup"){ // a plain tap measures to that spot
+      var box=layer.getBoundingClientRect(),x=last.x-box.left,y=last.y-box.top;
+      if(S.pin&&S.pin.h===h){var o=MAPT.px(S.pin.p);if(Math.hypot(o[0]-x,o[1]-y)<22){S.pin=null;renderCourse();return;}}
+      S.pin={h:h,p:MAPT.unpx(x,y)};
+    }
+    if(S.view&&S.view.z<=1.01)S.view=null;
+    renderCourse();
+  }
+  layer.addEventListener("pointerup",end);layer.addEventListener("pointercancel",end);
+}
 function renderCourse(){
+  if(GEST&&Date.now()-GEST<20000&&S.tab==="course"){redrawMap();return;} // fingers are on the map: update the drawing only
+  GEST=null;
   var box=$("courseBox");box.textContent="";box.style.height="";
   if(S.tab!=="course")return;
   var t=teamById(activeTeamId()),cur=currentHole(t),here=gpsHole(cur),h=S.courseHole||here||cur||1,par=PAR[h-1],y=YARDS[S.tee][h-1];
@@ -944,12 +1002,14 @@ function renderCourse(){
     live?el("div",{class:"yd"},el("b",{class:"under",text:yardsToGreen(h)}),el("span",{text:"To green · ±"+Math.max(3,Math.round(S.gps.acc*YD))+" yd"}))
         :el("div",{class:"yd"},el("b",{text:y}),el("span",{text:"Yards · "+S.tee}))));
   if(S.pin&&S.pin.h!==h)S.pin=null;
+  if(S.view&&S.view.h!==h)S.view=null;
+  S.shownHole=h;
   var ref=live?S.gps.p:teePoint(h),ge=greenEnds(h,ref),mid=live?yardsToGreen(h):y,dl=dogleg(h);
   box.append(el("div",{class:"facts"},
     el("span",null,"Front ",el("b",{text:mid+ge.front})),el("span",null,"Middle ",el("b",{text:mid})),el("span",null,"Back ",el("b",{text:mid+ge.back})),
     el("span",null,"Green ",el("b",{text:ge.depth})," deep"),
     dl&&dl.at>60?el("span",null,"Dogleg "+dl.dir+" at ",el("b",{text:dl.at})):el("span",{text:PAR[h-1]===3?"Par 3":"Straight"}),
-    el("span",{text:"Carries "+(live?"from you":"from "+S.tee+" tees")+" \u00b7 tap map to measure"})));
+    el("span",{text:"Carries "+(live?"from you":"from "+S.tee+" tees")+" \u00b7 tap to measure \u00b7 pinch to zoom"})));
   var wrap=el("div",{class:"mapwrap"});box.append(wrap);
   var sel=el("select",{id:"teeSel","aria-label":"Tees",onchange:function(e){S.tee=e.target.value;remember();renderCourse();}});
   TEES.forEach(function(name){sel.append(el("option",{value:name,text:name+" "+YARDS[name][h-1]}));});sel.value=S.tee;
@@ -962,6 +1022,15 @@ function renderCourse(){
     t?el("button",{type:"button",class:"btn small",onclick:function(){pickHole(t,h);S.tab="team";renderAll();window.scrollTo(0,0);}},score(t,h)?"Score: "+score(t,h):"Post score"):null));
   var W=Math.max(200,Math.round(wrap.clientWidth)),H=Math.max(200,Math.round(wrap.clientHeight));
   wrap.append(holeMap(h,W,H));
+  var touch=el("div",{class:"maptouch"});wrap.append(touch);mapGestures(touch,h);
+  var zoomed=S.view&&S.view.h===h&&S.view.z>1;
+  wrap.append(el("div",{class:"zoomer"},
+    el("button",{type:"button","aria-label":"Zoom in",onclick:function(){zoomBy(h,1.6);}},"+"),
+    el("button",{type:"button","aria-label":"Zoom out",disabled:!zoomed,onclick:function(){zoomBy(h,1/1.6);}},"\u2212"),
+    el("button",{type:"button",class:"wide",onclick:function(){
+      if(zoomed){S.view=null;}else{S.view={h:h,z:Math.max(1.5,Math.min(8,(MAPT.H/MAPT.sc0)/80)),px:0,py:MAPT.greenY};}
+      renderCourse();
+    }},zoomed?"Hole":"Green")));
   wrap.append(el("button",{type:"button",class:"mapnav l","aria-label":"Hole "+prev,onclick:function(){S.courseHole=prev;renderCourse();}},"‹"));
   wrap.append(el("button",{type:"button",class:"mapnav r","aria-label":"Hole "+next,onclick:function(){S.courseHole=next;renderCourse();}},"›"));
   var note=!S.gpsOn?"":S.gpsErr?S.gpsErr:!S.gps?"Finding your location":!live?"You're not at Oak Hills, so live distance is paused.":"";
