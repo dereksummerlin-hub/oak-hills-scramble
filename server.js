@@ -36,7 +36,7 @@ const PIN = readPin();
 // Two boards share this server: the real tournament, and a demo sandbox with made-up teams that anyone can play with.
 // `state` always points at the board the current request is for (see use()).
 let state = null;
-function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], comments: [], cart: { name: '', phone: '', venmo: '', price: 0 } }; }
+function blank() { return { name: '', rev: 0, teams: [], fee: { amount: 0, per: 'player', venmo: '' }, playoff: { a: null, b: null, winner: null }, chirps: [], comments: [], contests: { ctp: 13, ld: 8, putt: 10 }, cart: { name: '', phone: '', venmo: '', price: 0 } }; }
 function load(file) {
   state = blank();
   try {
@@ -46,6 +46,7 @@ function load(file) {
       state.rev = Number(raw.rev) || 0;
       state.fee = cleanFee(raw.fee || {});
       state.cart = cleanCart(raw.cart || {});
+    if (raw.contests) state.contests = cleanContests(raw.contests);
       if (raw.playoff) state.playoff = { a: raw.playoff.a || null, b: raw.playoff.b || null, winner: raw.playoff.winner || null };
       state.teams = raw.teams.filter(t => t && typeof t.id === 'string').map(t => ({
         id: t.id, name: String(t.name || 'Team').slice(0, 30),
@@ -125,7 +126,7 @@ function save(b = cur) {
   });
 }
 function publicState() {
-  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart, comments: state.comments };
+  return { name: state.name, rev: state.rev, fee: state.fee, playoff: state.playoff, teams: state.teams.map(t => ({ id: t.id, name: t.name, scores: t.scores, members: t.phones.length, players: t.players, paid: t.paid, pick: t.pick || null, venmo: t.venmo || '' })), chirps: state.chirps, cart: state.cart, comments: state.comments, contests: state.contests };
 }
 function changed() { tidyPlayoff(); state.rev++; save(); broadcast(); }
 
@@ -172,6 +173,11 @@ function rename(t, raw) {
   if (nameTaken(name, t.id)) throw new Oops(409, 'Another team already has that name.');
   t.name = name;
   for (const c of state.comments) if (c.from === t.id) c.by = name;
+}
+// Skills contest holes: closest to the pin, longest drive and the putting contest. 0 means that contest is not on a hole.
+function cleanContests(c) {
+  const hole = v => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 18 ? n : 0; };
+  return { ctp: hole(c.ctp), ld: hole(c.ld), putt: hole(c.putt) };
 }
 function cleanFee(f) {
   const amount = Math.round(Number(f.amount) * 100) / 100;
@@ -315,6 +321,7 @@ const actions = {
     const c = state.chirps.find(x => x.id === b.id); if (!c) throw new Oops(404, 'That order is no longer on the list.');
     c.done = b.done !== false; c.doneAt = c.done ? Date.now() : null; changed(); return { ok: true };
   },
+  '/api/host/contests'(b, req) { requireHost(req); state.contests = cleanContests(b); changed(); return { ok: true }; },
   '/api/host/cart'(b, req) {
     requireHost(req);
     if (b.phone && !cleanPhone(b.phone)) throw new Oops(400, 'Her cell number needs 10 digits.');

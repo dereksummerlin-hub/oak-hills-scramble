@@ -92,6 +92,12 @@ table.sc{width:100%;min-width:300px;border-collapse:collapse;table-layout:fixed;
 .sc thead th:first-child{color:var(--green-ink)}
 .sc .tot{font-weight:700;background:var(--green-soft)}
 .sc .hc{color:var(--muted);font-size:12px}
+.sc thead th.ct{padding:2px 0;line-height:1.05}
+.sc thead th small{display:block;font-size:8px;font-weight:700;letter-spacing:.03em;color:#f2c24a}
+.sc thead th.sel small{color:#fff}
+.ckey{font-size:12px;color:var(--muted);font-weight:500}
+.cnote{background:#fbf1d0;color:#6b4e00;border-radius:8px;padding:8px 10px;font-weight:600;font-size:15px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cnote{background:#3a2f0e;color:#f2c86b}}
 .sc th.sel{background:var(--under);border-color:var(--under)}
 .sc td.pick{padding:0;height:40px;position:relative}
 .cm{position:absolute;top:1px;right:1px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--under);color:#fff;font-size:9px;font-weight:700;line-height:14px;text-align:center;font-style:normal;pointer-events:none}
@@ -379,6 +385,18 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
       </form>
     </div>
     <div class="card">
+      <h2>Skills contest holes</h2>
+      <p class="muted">Shown on every scorecard. Set a contest to None to leave it off.</p>
+      <form id="contestForm" novalidate style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+          <div class="field"><label for="ctCtp">Closest to pin</label><select id="ctCtp"></select></div>
+          <div class="field"><label for="ctLd">Longest drive</label><select id="ctLd"></select></div>
+          <div class="field"><label for="ctPutt">Putting</label><select id="ctPutt"></select></div>
+        </div>
+        <button class="btn" type="submit">Save contest holes</button>
+      </form>
+    </div>
+    <div class="card">
       <h2>Cart / beer person</h2>
       <p class="muted">She gets the Fireball orders from chirps. She opens this app, enters her cell number on the Join tab, and a Cart tab appears with her live order list. Players see her name, number and Venmo so they can pay her.</p>
       <form id="cartForm" novalidate style="display:flex;flex-direction:column;gap:12px">
@@ -422,7 +440,7 @@ h3{font-family:var(--display);font-size:21px;font-weight:600;text-transform:uppe
 var PAR=[4,4,3,4,3,4,4,5,4,5,4,5,3,4,3,4,4,4];
 var HCP=[3,9,17,5,15,13,7,11,1,4,10,8,18,2,12,6,14,16];
 var MINUS="−";
-var S={comments:[],thread:null,cart:{},chirps:[],fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
+var S={contests:{ctp:13,ld:8,putt:10},comments:[],thread:null,cart:{},chirps:[],fee:{amount:0,per:"player",venmo:""},playoff:{a:null,b:null,winner:null},teams:[],name:"",rev:-1,loaded:false,live:false,me:{phone:null,teamId:null},pin:null,host:false,hostTeams:[],hostRev:-2,
   tab:"board",open:null,scoreTeam:null,hole:1,strokes:4,strokesFor:"",busy:false,armed:null};
 var $=function(id){return document.getElementById(id);};
 
@@ -497,6 +515,13 @@ function mark(v,par){
   var d=v-par,c=d<=-2?"eagle":d===-1?"birdie":d===1?"bogey":d>=2?"dbl":"";
   return el("span",{class:"mk "+c,text:v});
 }
+var CONTESTS=[["ctp","CTP","Closest to the Pin"],["ld","LD","Longest Drive"],["putt","PUTT","Putting Contest"]];
+function contestTag(h){var out=[];CONTESTS.forEach(function(c){if(S.contests[c[0]]===h)out.push(c[1]);});return out.join(" ");}
+function contestNames(h){var out=[];CONTESTS.forEach(function(c){if(S.contests[c[0]]===h)out.push(c[2]);});return out;}
+function contestKey(){ // one line under a scorecard saying which holes carry a contest
+  var parts=[];CONTESTS.forEach(function(c){if(S.contests[c[0]])parts.push(c[1]+" "+c[2]+", hole "+S.contests[c[0]]);});
+  return parts.length?el("p",{class:"ckey",text:"Skills contests: "+parts.join(" \u00b7 ")}):null;
+}
 function nine(t,start,label,o){
   // o.hcp adds the handicap row; o.pick(h) makes score cells tappable; o.sel is the chosen hole
   o=o||{};
@@ -504,7 +529,8 @@ function nine(t,start,label,o){
       cr=el("tr",null,el("td",{text:"Hcp"})),xr=el("tr",null,el("td",{text:"Score"})),h,pt=0,st=0,v;
   for(h=start;h<start+9;h++)(function(h){
     var on=o.sel===h;
-    hr.append(el("th",{class:on?"sel":null,text:h}));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
+    var tag=contestTag(h);
+    hr.append(el("th",{class:(on?"sel":"")+(tag?" ct":"")||null},String(h),tag?el("small",{text:tag}):null));pr.append(el("td",{text:PAR[h-1]}));pt+=PAR[h-1];
     cr.append(el("td",{class:"hc",text:HCP[h-1]}));
     if(!t)return;
     v=score(t,h);if(v)st+=v;
@@ -562,7 +588,7 @@ function renderBoard(){
       el("span",{class:"num",text:s.thru?s.strokes:MINUS})));
     if(open){
       var co={cm:function(h){return cmCount(t.id,h);},pick:function(h){openThread(t.id,h);}};
-      b.append(el("div",{class:"detail"},nine(t,1,"Out",co),nine(t,10,"In",co),el("p",{class:"muted",text:"Tap a hole to read or leave a comment."})));
+      b.append(el("div",{class:"detail"},nine(t,1,"Out",co),nine(t,10,"In",co),contestKey(),el("p",{class:"muted",text:"Tap a hole to read or leave a comment."})));
     }
   });
 }
@@ -651,9 +677,10 @@ function renderScore(t){
       el("div",{class:"muted",text:s.thru===18?"Round complete · "+s.strokes+" strokes":s.thru?"Thru "+s.thru+" · "+s.strokes+" strokes":"No holes posted yet"})),
     el("div",{class:"big"+(s.thru&&s.toPar<0?" under":""),text:s.thru?fmtPar(s.toPar):MINUS})));
   var opts={hcp:true,sel:h,pick:function(n){pickHole(t,n);renderTeam();},cm:function(n){return cmCount(t.id,n);}};
-  sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts)));
+  sb.append(el("div",{class:"card2"},nine(t,1,"Out",opts),nine(t,10,"In",opts),contestKey()));
   var busy=S.busy;
   sb.append(el("div",{class:"entry"},
+    contestNames(h).length?el("div",{class:"cnote",text:contestNames(h).join(" and ")+" on this hole"}):null,
     el("div",{class:"hinfo"},el("strong",{text:"Hole "+h}),el("span",{text:"Par "+par+" · Hcp "+HCP[h-1]})),
     el("div",{class:"stepper"},
       el("button",{type:"button","aria-label":"One stroke fewer",disabled:busy||S.strokes<=1,onclick:function(){S.strokes=Math.max(1,S.strokes-1);renderTeam();}},MINUS),
@@ -993,6 +1020,12 @@ function renderHost(){
   if(document.activeElement!==inp)inp.value=S.name||"";
   var fa=$("feeAmount"),fv=$("feeVenmo"),fp=$("feePer"),act=document.activeElement;
   if(act!==fa&&act!==fv&&act!==fp){fa.value=S.fee.amount?String(S.fee.amount):"";fv.value=S.fee.venmo?"@"+S.fee.venmo:"";fp.value=S.fee.per||"player";}
+  var cs=[["ctCtp","ctp"],["ctLd","ld"],["ctPutt","putt"]];
+  cs.forEach(function(c){
+    var sel=$(c[0]);
+    if(!sel.options.length){sel.append(el("option",{value:"0",text:"None"}));for(var i=1;i<=18;i++)sel.append(el("option",{value:String(i),text:"Hole "+i+" (par "+PAR[i-1]+")"}));}
+    if(document.activeElement!==sel)sel.value=String(S.contests[c[1]]||0);
+  });
   var cf=["cartName","cartPhone","cartVenmo","cartPrice"].map($);
   if(cf.indexOf(document.activeElement)<0){var ct=S.cart||{};cf[0].value=ct.name||"";cf[1].value=ct.phone?prettyPhone(ct.phone):"";cf[2].value=ct.venmo?"@"+ct.venmo:"";cf[3].value=ct.price?String(ct.price):"";}
   var box=$("hostTeams");box.textContent="";
@@ -1029,6 +1062,10 @@ $("hostOut").addEventListener("click",function(){S.host=false;S.pin=null;S.tab="
 $("nameForm").addEventListener("submit",function(e){
   e.preventDefault();
   api("/api/host/name",{name:$("evName").value.trim()},true).then(function(){$("evName").blur();toast("Name saved");},failed);
+});
+$("contestForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  api("/api/host/contests",{ctp:+$("ctCtp").value,ld:+$("ctLd").value,putt:+$("ctPutt").value},true).then(function(){document.activeElement&&document.activeElement.blur();toast("Contest holes saved");},failed);
 });
 $("cartForm").addEventListener("submit",function(e){
   e.preventDefault();var err=$("cartErr");
@@ -1076,7 +1113,7 @@ function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();rend
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
-  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.comments=st.comments||[];S.rev=st.rev;S.loaded=true;
+  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.comments=st.comments||[];S.contests=st.contests||S.contests;S.rev=st.rev;S.loaded=true;
   if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
   if(S.me.phone&&!S.me.teamId)lookUpMe();
   if(isCartMe()&&!S.cartLanded){S.cartLanded=true;if(S.tab==="board")S.tab="cart";} // the cart's phone opens on her orders
