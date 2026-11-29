@@ -227,6 +227,13 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
 .amts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .chirprow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
 .chirprow img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none}
+.heat{position:fixed;z-index:25;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));max-width:620px;margin:0 auto;padding:11px 16px 13px;border-radius:12px;border:2px solid #15241b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer;animation:heat .25s ease-out}
+.heat.hot{background:#bf3a12}
+.heat.cold{background:#1f5f9c}
+.heat b{display:block;font-family:var(--display);font-size:24px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;line-height:1.15}
+.heat span{display:block;font-size:15px;font-weight:500;line-height:1.35}
+@keyframes heat{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.heat{animation:none}}
 .toast{position:fixed;z-index:30;left:16px;right:16px;bottom:16px;max-width:608px;margin:0 auto;background:var(--ink);color:var(--surface);padding:12px 14px;border-radius:8px;font-weight:500;font-size:15px;text-align:center}
 .hostteam{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .hostteam div{min-width:0}
@@ -375,7 +382,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
         <li>Pick your team from the list. Every player signs in with their own cell.</li>
         <li>Open My team to see your scorecard.</li>
         <li>Tap a hole and set your team’s score.</li>
-        <li>Post your team’s score after each hole.</li>
+        <li>Post your team’s score after each hole. Any player on the team can post it.</li>
       </ol>
       <p class="callout">A team scorecard may be provided for convenience, but digital scoring is the official scoring method.</p>
     </div>
@@ -491,6 +498,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
 </div>
 <div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog" aria-modal="true" aria-label="Chirp"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
+<div id="heat" class="heat" role="status" hidden></div>
 
 <script>
 (function(){
@@ -700,7 +708,7 @@ function renderJoin(){
           document.activeElement&&document.activeElement.blur();toast("Saved: "+String(t.name)+(t.players.length?" \u00b7 "+t.players.join(", "):""));renderAll();
         },function(e){btn.disabled=false;btn.textContent="Save team";failed(e);});
       }},"Save team"),
-      el("p",{class:"muted",text:"Every player signs in with their own cell number on the Join tab, then picks "+String(t.name||"your team")+" from the list. Each player gets a playoff vote."}),
+      el("p",{class:"muted",text:"Every player signs in with their own cell number on the Join tab, then picks "+String(t.name||"your team")+" from the list. Each player gets a playoff vote, and any player can post the team\u2019s scores."}),
       el("a",{class:"btn ghost",hidden:t.members>=4,href:"sms:?&body="+encodeURIComponent(inviteText(t,false))},"Text the link to a teammate"),
       el("button",{type:"button",class:"btn",onclick:function(){S.tab="team";renderAll();window.scrollTo(0,0);}},"Open my scorecard"),
       el("button",{type:"button",class:"linkbtn",onclick:function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();}},"Use a different number"),
@@ -1073,6 +1081,41 @@ function renderCart(){
   if(done.length){box.append(el("h3",{text:"Delivered"}));done.forEach(function(c){box.append(row(c));});}
 }
 
+/* ---------- heating up / choking: a banner on everyone's phone ---------- */
+var heatQ=[],heatT=null,heatOn=false;
+function heatMsg(a){
+  var t=teamById(a.team);if(!t)return null;
+  var nm=String(t.name||"A team"),hs=a.holes,n=hs.length,big=false,i,v,d;
+  for(i=0;i<n;i++){v=score(t,hs[i]);if(!v)return null;d=v-PAR[hs[i]-1];if(d<-1||d>1)big=true;}
+  var two=hs[0]+" and "+hs[n-1],span="holes "+hs[0]+" to "+hs[n-1];
+  if(a.kind==="hot"){
+    if(n<2)return null;
+    if(n===2)return {k:"hot",h:"Heating up",m:nm+": "+(big?"under par on back-to-back holes, ":"back-to-back birdies on ")+two+"."};
+    return {k:"hot",h:"On fire",m:nm+": "+n+(big?" holes under par":" birdies")+" in a row, "+span+"."+(n===3?" That\u2019s a turkey.":"")};
+  }
+  if(n===1)return {k:"cold",h:"Choking",m:nm+": "+(d===2?"double bogey":d===3?"triple bogey":d+" over par")+" on hole "+hs[0]+"."};
+  if(n===2)return {k:"cold",h:"Choking",m:nm+": "+(big?"over par on back-to-back holes, ":"back-to-back bogeys on ")+two+"."};
+  return {k:"cold",h:"Full meltdown",m:nm+": "+n+" holes over par in a row, "+span+"."};
+}
+function hideHeat(){clearTimeout(heatT);$("heat").hidden=true;heatOn=false;setTimeout(nextHeat,350);}
+function nextHeat(){
+  if(heatOn||!heatQ.length)return;
+  var a=heatQ.shift(),m=heatMsg(a),b=$("heat");if(!m){nextHeat();return;}
+  b.className="heat "+m.k;b.textContent="";b.append(el("b",{text:m.h}),el("span",{text:m.m}));b.hidden=false;heatOn=true;
+  b.onclick=function(){hideHeat();S.open=a.team;S.tab="board";renderAll();window.scrollTo(0,0);}; // tap to see their card
+  heatT=setTimeout(hideHeat,6500);try{navigator.vibrate&&navigator.vibrate(60);}catch(e){}
+}
+function gatherHeat(){
+  var now=Date.now(),fresh=false;
+  (S.alerts||[]).forEach(function(a){
+    if(chirpSeen["h"+a.id])return;chirpSeen["h"+a.id]=1;fresh=true;
+    if(now-a.at<10*60*1000)heatQ.push(a); // old news stays quiet for someone opening the app later
+  });
+  if(fresh){try{localStorage.setItem(DEMO?"oakhills-demo-chirps":"oakhills-chirps",JSON.stringify(chirpSeen));}catch(e){}}
+  if(heatQ.length>3)heatQ=heatQ.slice(-3);
+  nextHeat();
+}
+
 /* ---------- playoff ---------- */
 // Two turkeys squaring off, each as wide as its share of the players' votes: 8 votes against 2 makes one four times the other.
 // Every whole team that is all in on a finalist makes that turkey's bits bigger.
@@ -1302,13 +1345,13 @@ function renderAll(){renderHeader();renderBoard();renderJoin();renderTeam();rend
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
-  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.comments=st.comments||[];S.contests=st.contests||S.contests;S.rev=st.rev;S.loaded=true;
+  S.teams=st.teams;S.name=st.name||"";S.fee=st.fee||S.fee;S.playoff=st.playoff||{a:null,b:null,winner:null};S.chirps=st.chirps||[];S.cart=st.cart||{};S.comments=st.comments||[];S.alerts=st.alerts||[];S.contests=st.contests||S.contests;S.rev=st.rev;S.loaded=true;
   if(S.me.teamId&&!teamById(S.me.teamId)){S.me.teamId=null;remember();}
   // ask again who this phone is (team and playoff vote) when it has no team yet, or the finalists or the sign-in changed
   var vk=[S.playoff.a,S.playoff.b,S.me.phone,S.me.teamId].join("|");
   if(S.me.phone&&(!S.me.teamId||vk!==S.voteKey)){S.voteKey=vk;lookUpMe();}
   if(isCartMe()&&!S.cartLanded){S.cartLanded=true;if(S.tab==="board")S.tab="cart";} // the cart's phone opens on her orders
-  refreshHost();renderAll();gatherChirps();gatherComments();if(S.thread)fillThread();
+  refreshHost();renderAll();gatherChirps();gatherComments();gatherHeat();if(S.thread)fillThread();
 }
 function pull(){fetch("/api/state"+Q,{cache:"no-store"}).then(function(r){return r.json();}).then(apply,function(){});}
 function listen(){
