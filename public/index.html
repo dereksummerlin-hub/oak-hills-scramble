@@ -858,7 +858,7 @@ function holeMap(h,W,H){
   v.z=Math.max(1,Math.min(8,v.z));if(v.z===1){v.px=0;v.py=0;}
   v.px=Math.max(-(x1-x0)/2,Math.min((x1-x0)/2,v.px));v.py=Math.max(-(y1-y0)/2,Math.min((y1-y0)/2,v.py)); // keep the hole in sight
   var sc=sc0*v.z,vw=W/sc,vh=H/sc,X0=(x0+x1)/2+v.px-vw/2,Y0=(y0+y1)/2+v.py-vh/2;
-  MAPT={h:h,sc:sc,sc0:sc0,H:H,W:W,greenY:rot(b)[1]-(y0+y1)/2,unpx:null};
+  MAPT={h:h,sc:sc,sc0:sc0,H:H,W:W,greenX:rot(b)[0]-(x0+x1)/2,greenY:rot(b)[1]-(y0+y1)/2,unpx:null};
   function px(p){var q=rot(p);return [(q[0]-X0)*sc,H-(q[1]-Y0)*sc];}
   function unpx(x,y){var qx=x/sc+X0,qy=(H-y)/sc+Y0;return [a[0]+qx*cs+qy*sn,a[1]-qx*sn+qy*cs];} // screen point back to the map
   MAPT.unpx=unpx;MAPT.px=px;
@@ -1028,7 +1028,7 @@ function renderCourse(){
     el("button",{type:"button","aria-label":"Zoom in",onclick:function(){zoomBy(h,1.6);}},"+"),
     el("button",{type:"button","aria-label":"Zoom out",disabled:!zoomed,onclick:function(){zoomBy(h,1/1.6);}},"\u2212"),
     el("button",{type:"button",class:"wide",onclick:function(){
-      if(zoomed){S.view=null;}else{S.view={h:h,z:Math.max(1.5,Math.min(8,(MAPT.H/MAPT.sc0)/80)),px:0,py:MAPT.greenY};}
+      if(zoomed){S.view=null;}else{S.view={h:h,z:Math.max(1.5,Math.min(8,(MAPT.H/MAPT.sc0)/120)),px:MAPT.greenX,py:MAPT.greenY-12};}
       renderCourse();
     }},zoomed?"Hole":"Green")));
   wrap.append(el("button",{type:"button",class:"mapnav l","aria-label":"Hole "+prev,onclick:function(){S.courseHole=prev;renderCourse();}},"‹"));
