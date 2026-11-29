@@ -277,6 +277,7 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
 
   <section id="view-join" hidden>
     <div id="joinNotice" class="notice" hidden></div>
+    <div id="hostVerify" class="card" hidden></div>
     <form id="phoneForm" class="card" hidden novalidate>
       <h2>Join the tournament</h2>
       <p class="muted">Playing? Sign in with your cell number, then join your team. No text is sent. Just watching? You don't need to sign in: every other tab is open to everyone.</p>
@@ -471,6 +472,23 @@ button.votes.bitsn{min-width:28px;height:28px;padding:0 5px;border-radius:14px;f
       <button class="btn ghost" type="button" id="chirpClear">Delete all chirps</button>
     </div>
     <div class="card">
+      <h2>Host cell</h2>
+      <p class="muted">Sign in on the Join tab with this number and the app knows you are the host. The first time on each device it confirms it is really you.</p>
+      <div class="field"><label for="hcPhone">Your cell number</label><input id="hcPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="203 555 0123"></div>
+      <button class="btn" type="button" id="hcSave">Save host cell</button>
+      <p class="err" id="hcErr" hidden></p>
+      <h3 style="margin-top:6px">Confirming it is you</h3>
+      <p id="hcSmsState"></p>
+      <div id="hcSmsOff" style="display:flex;flex-direction:column;gap:12px">
+        <p class="muted">To get a code by text instead, open a Twilio account, create a Verify service, and paste its three details here. They are stored on your server only.</p>
+        <div class="field"><label for="hcSid">Twilio Account SID (starts with AC)</label><input id="hcSid" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <div class="field"><label for="hcTok">Twilio Auth Token</label><input id="hcTok" type="password" autocomplete="off"></div>
+        <div class="field"><label for="hcSvc">Verify Service SID (starts with VA)</label><input id="hcSvc" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <button class="btn ghost" type="button" id="hcSmsSave">Turn on texted codes</button>
+      </div>
+      <button class="linkbtn" type="button" id="hcSmsStop" hidden>Turn texted codes off</button>
+    </div>
+    <div class="card">
       <h2>Your host link</h2>
       <p class="muted">Open this once on another phone or computer and it becomes a host device too, with no sign-in. Keep it to yourself: anyone who opens it is the host.</p>
       <input id="hostKeyLink" type="text" readonly aria-label="Your private host link">
@@ -570,10 +588,10 @@ function ranked(){
 }
 function teamById(id){for(var i=0;i<S.teams.length;i++)if(S.teams[i].id===id)return S.teams[i];return null;}
 
-function remember(){try{localStorage.setItem(DEMO?"oakhills-demo":"oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin}));}catch(e){}}
-function recall(){try{var m=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo":"oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);}
+function remember(){try{localStorage.setItem(DEMO?"oakhills-demo":"oakhills-me",JSON.stringify({phone:S.me.phone,teamId:S.me.teamId,pin:S.pin,htok:S.htok||null}));}catch(e){}}
+function recall(){try{var m=JSON.parse(localStorage.getItem(DEMO?"oakhills-demo":"oakhills-me")||"null");if(m){if(cleanPhone(m.phone))S.me={phone:m.phone,teamId:m.teamId||null};if(m.pin)S.pin=String(m.pin);if(m.htok)S.htok=String(m.htok);}
   // the host of the real board is the host of the demo too, on the same device
-  if(DEMO&&!S.pin){var real=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(real&&real.pin)S.pin=String(real.pin);}
+  if(DEMO&&!S.pin&&!S.htok){var real=JSON.parse(localStorage.getItem("oakhills-me")||"null");if(real&&real.pin)S.pin=String(real.pin);if(real&&real.htok)S.htok=String(real.htok);}
   }catch(e){}
   if(HOSTKEY){S.pin=HOSTKEY;remember();}
 }
@@ -582,7 +600,7 @@ var toastT=null;
 function toast(msg,ms){var t=$("toast");t.onclick=null;t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},ms||3500);}
 var RETRY={"/api/team/players":1,"/api/score":1,"/api/host/score":1,"/api/pick":1,"/api/me":1};
 function api(path,body,asHost,again){
-  var h={"content-type":"application/json"};if(asHost)h["x-host-pin"]=S.pin||"";if(DEMO)h["x-board"]="demo";
+  var h={"content-type":"application/json"};if(asHost){if(S.pin)h["x-host-pin"]=S.pin;if(S.htok)h["x-host-token"]=S.htok;}if(DEMO)h["x-board"]="demo";
   return fetch(path,{method:"POST",headers:h,body:JSON.stringify(body||{})}).then(function(r){
     return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok){var e=new Error(j.error||"Something went wrong. Try again.");e.status=r.status;throw e;}
@@ -595,7 +613,7 @@ function api(path,body,asHost,again){
   });
 }
 function failed(e){
-  if(e&&e.status===401&&S.host){S.host=false;S.pin=null;remember();renderAll();}
+  if(e&&e.status===401&&S.host){S.host=false;S.pin=null;S.htok=null;remember();renderAll();}
   toast((e&&e.message)||"Something went wrong. Try again.");
 }
 
@@ -1251,7 +1269,8 @@ function lookUpMe(){
   if(!S.me.phone)return;
   api("/api/me",{phone:S.me.phone}).then(function(r){
     var v=r.vote||null;
-    if(r.teamId!==S.me.teamId||v!==S.myVote){S.me.teamId=r.teamId||null;S.myVote=v;remember();renderAll();}
+    var ask=!!r.host&&!S.host&&!S.hv&&!S.hvSkip;if(ask)S.hv={phone:S.me.phone,via:null}; // the host's number on a device that is not a host device yet
+    if(r.teamId!==S.me.teamId||v!==S.myVote||ask){S.me.teamId=r.teamId||null;S.myVote=v;remember();renderAll();}
   },function(){});
 }
 $("phoneForm").addEventListener("submit",function(e){
@@ -1259,9 +1278,48 @@ $("phoneForm").addEventListener("submit",function(e){
   var d=cleanPhone($("phone").value),err=$("phoneErr");
   if(!d){err.hidden=false;err.textContent="Enter a 10-digit cell number, like 203 555 0123.";return;}
   err.hidden=true;
-  api("/api/me",{phone:d}).then(function(r){S.me={phone:d,teamId:r.teamId||null};S.myVote=r.vote||null;if(S.me.teamId)S.tab="team";else if(r.cart)S.tab="cart";remember();renderAll();},failed);
+  api("/api/me",{phone:d}).then(function(r){
+    S.me={phone:d,teamId:r.teamId||null};S.myVote=r.vote||null;S.hv=null;S.hvSkip=false;
+    if(r.host&&!S.host){S.hv={phone:d,via:null};S.tab="join";remember();renderAll();hostCodeSend();return;} // the host's number: confirm it is really them
+    if(S.me.teamId)S.tab="team";else if(r.cart)S.tab="cart";remember();renderAll();
+  },failed);
 });
-$("changeNum").addEventListener("click",function(){S.me={phone:null,teamId:null};remember();$("phone").value="";renderAll();});
+$("changeNum").addEventListener("click",function(){S.me={phone:null,teamId:null};S.hv=null;remember();$("phone").value="";renderAll();});
+/* ---------- the host's own number: confirm once per device ---------- */
+function hostCodeSend(){
+  var hv=S.hv;if(!hv||hv.busy)return;hv.busy=true;hv.err="";renderHostVerify();
+  api("/api/host/code/send",{phone:hv.phone}).then(function(r){hv.busy=false;hv.via=r.via==="sms"?"sms":"pin";hv.note=r.note||"";renderHostVerify();var i=$("hvCode");if(i)i.focus();},
+    function(e){hv.busy=false;hv.err=e.message;if(!hv.via)hv.via="pin";renderHostVerify();});
+}
+function hostCodeCheck(){
+  var hv=S.hv,inp=$("hvCode");if(!hv||hv.busy||!inp)return;
+  var code=inp.value.replace(/\D/g,"");if(!code){hv.err="Enter the "+(hv.via==="sms"?"code from the text.":"host PIN.");renderHostVerify();return;}
+  hv.busy=true;hv.err="";
+  api("/api/host/code/check",{phone:hv.phone,code:code,via:hv.via}).then(function(r){
+    S.htok=r.token;S.host=true;S.hostCfg=r;S.hostTeams=r.teams||[];S.hostRev=S.rev;S.hv=null;remember();
+    toast("You\u2019re the host on this device. It won\u2019t ask again here.",6000);renderAll();
+  },function(e){hv.busy=false;hv.err=e.message;renderHostVerify();var i=$("hvCode");if(i){i.value="";i.focus();}});
+}
+function renderHostVerify(){
+  var box=$("hostVerify"),hv=S.hv;
+  if(!hv||S.host||hv.phone!==S.me.phone){box.hidden=true;box.textContent="";return;}
+  if(box.contains(document.activeElement)&&document.activeElement.tagName==="INPUT"&&box.dataset.via===String(hv.via)&&!hv.err)return; // do not wipe a code being typed
+  box.hidden=false;box.textContent="";box.dataset.via=String(hv.via);
+  box.append(el("h2",{text:"Host check"}));
+  if(!hv.via){
+    box.append(el("p",{text:prettyPhone(hv.phone)+" is the host\u2019s number. Confirm it\u2019s you to open the host tools on this device."}),
+      el("button",{type:"button",class:"btn",disabled:!!hv.busy,onclick:hostCodeSend},hv.busy?"One moment":"Confirm it\u2019s me"));
+  }else{
+    box.append(el("p",{text:hv.via==="sms"?"We texted a code to "+prettyPhone(hv.phone)+". Enter it here.":(hv.note||"Enter your host PIN to confirm it\u2019s you.")}),
+      el("div",{class:"field"},el("label",{for:"hvCode",text:hv.via==="sms"?"Code from the text":"Host PIN"}),
+        el("input",{id:"hvCode",type:"text",inputmode:"numeric",autocomplete:hv.via==="sms"?"one-time-code":"off",maxlength:"12",onkeydown:function(e){if(e.key==="Enter"){e.preventDefault();hostCodeCheck();}}})),
+      el("button",{type:"button",class:"btn",disabled:!!hv.busy,onclick:hostCodeCheck},"Confirm"),
+      el("button",{type:"button",class:"linkbtn",hidden:hv.via!=="sms",onclick:hostCodeSend},"Text me a new code"));
+  }
+  box.append(el("p",{class:"err",hidden:!hv.err,text:hv.err||""}),
+    el("p",{class:"muted",text:"This only happens once on each phone or computer."}),
+    el("button",{type:"button",class:"linkbtn",onclick:function(){S.hv=null;S.hvSkip=true;renderHostVerify();}},"Not now, just play"));
+}
 function pickErr(m){var p=$("pickErr");p.hidden=!m;p.textContent=m||"";}
 $("joinBtn").addEventListener("click",function(){
   var id=$("existing").value;if(!id||S.busy)return;
@@ -1281,6 +1339,11 @@ function refreshHost(){
 function renderHost(){
   $("pinForm").hidden=S.host;$("hostPanel").hidden=!S.host;
   $("hostKeyLink").value=S.host&&S.pin?location.origin+"/#host="+S.pin:"";
+  $("hostKeyLink").parentNode.hidden=!(S.host&&S.pin); // the link carries the PIN, so only a device that has the PIN can show it
+  var hc=S.hostCfg||{},hp=$("hcPhone");
+  if(document.activeElement!==hp&&!hp.dirty)hp.value=hc.hostPhone?prettyPhone(hc.hostPhone):(S.me.phone?prettyPhone(S.me.phone):"");
+  $("hcSmsState").textContent=hc.smsOn?"Texted codes are on: a new device gets a 6-digit code by text.":"Right now a new device asks for your host PIN.";
+  $("hcSmsOff").hidden=!!hc.smsOn;$("hcSmsStop").hidden=!hc.smsOn;
   if(!S.host)return;
   var inp=$("evName");
   if(document.activeElement!==inp)inp.value=S.name||"";
@@ -1322,16 +1385,33 @@ $("pinForm").addEventListener("submit",function(e){
   e.preventDefault();
   var err=$("pinErr");S.pin=$("pin").value.trim();
   api("/api/host/check",{},true).then(function(r){
-    err.hidden=true;$("pin").value="";S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;remember();renderAll();
+    err.hidden=true;$("pin").value="";S.host=true;S.hostCfg=r;S.hostTeams=r.teams||[];S.hostRev=S.rev;remember();renderAll();
   },function(x){S.pin=null;err.hidden=false;err.textContent=x.message;});
 });
+function hostSetup(body,done){
+  var err=$("hcErr");err.hidden=true;
+  api("/api/host/setup",body,true).then(function(r){S.hostCfg=r;$("hcPhone").dirty=false;done(r);renderHost();},function(e){err.hidden=false;err.textContent=e.message;if(e.status===401)failed(e);});
+}
+$("hcPhone").addEventListener("input",function(){this.dirty=true;});
+$("hcSave").addEventListener("click",function(){
+  var raw=$("hcPhone").value.trim(),d=cleanPhone(raw),err=$("hcErr");
+  if(raw&&!d){err.hidden=false;err.textContent="Enter a 10-digit cell number, or leave it empty to switch this off.";return;}
+  hostSetup({phone:d||""},function(r){toast(r.hostPhone?prettyPhone(r.hostPhone)+" is now the host cell":"Host cell cleared");});
+});
+$("hcSmsSave").addEventListener("click",function(){
+  hostSetup({sms:{sid:$("hcSid").value.trim(),token:$("hcTok").value.trim(),service:$("hcSvc").value.trim()}},function(){$("hcSid").value=$("hcTok").value=$("hcSvc").value="";toast("Texted codes are on");});
+});
+$("hcSmsStop").addEventListener("click",function(){hostSetup({sms:null},function(){toast("Texted codes are off");});});
 $("hostKeyLink").addEventListener("focus",function(){this.select();});
 $("hostKeyCopy").addEventListener("click",function(){
   var v=$("hostKeyLink").value;if(!v)return;
   (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(v):Promise.reject()).then(function(){toast("Host link copied");},
     function(){$("hostKeyLink").focus();$("hostKeyLink").select();toast("Press and hold the link to copy it");});
 });
-$("hostOut").addEventListener("click",function(){S.host=false;S.pin=null;S.tab="board";remember();renderAll();});
+$("hostOut").addEventListener("click",function(){
+  if(S.htok)api("/api/host/forget",{},true).then(function(){},function(){}); // this device stops being a host device
+  S.host=false;S.pin=null;S.htok=null;S.hv=null;S.tab="board";remember();renderAll();
+});
 $("nameForm").addEventListener("submit",function(e){
   e.preventDefault();
   api("/api/host/name",{name:$("evName").value.trim()},true).then(function(){$("evName").blur();toast("Name saved");},failed);
@@ -1460,7 +1540,7 @@ if(PUSH.ok){
 document.querySelector(".tabs").addEventListener("click",function(e){
   var b=e.target.closest("button[data-tab]");if(!b)return;S.tab=b.getAttribute("data-tab");S.armed=null;window.scrollTo(0,0);renderAll();
 });
-function renderAll(){renderHeader();renderBoard();renderJoin();renderNotify();renderTeam();renderTeams();renderPlayoff();renderCart();renderHost();}
+function renderAll(){renderHeader();renderBoard();renderJoin();renderHostVerify();renderNotify();renderTeam();renderTeams();renderPlayoff();renderCart();renderHost();}
 function apply(st){
   if(!st||!Array.isArray(st.teams))return;
   if(S.loaded&&typeof st.rev==="number"&&st.rev<S.rev)return;
@@ -1490,8 +1570,8 @@ if(DEMO){
 renderAll();pull();listen();
 setInterval(function(){if(!S.live&&!document.hidden)pull();},15000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden)pull();});
-if(S.pin){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();if(HOSTKEY)toast("You\u2019re the host on this device. No sign-in needed here again.",6000);},
-  function(e){if(e.status===401){S.pin=null;remember();if(HOSTKEY)toast("That host link is out of date.",6000);}else if(HOSTKEY)toast(e.message,6000);});}
+if(S.pin||S.htok){api("/api/host/check",{},true).then(function(r){S.host=true;S.hostCfg=r;S.hostTeams=r.teams||[];S.hostRev=S.rev;renderAll();if(HOSTKEY)toast("You\u2019re the host on this device. No sign-in needed here again.",6000);},
+  function(e){if(e.status===401){S.pin=null;S.htok=null;remember();if(HOSTKEY)toast("That host link is out of date.",6000);}else if(HOSTKEY)toast(e.message,6000);});}
 })();
 </script>
 </body>

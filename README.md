@@ -41,3 +41,10 @@ them itself with the standard Web Push protocol, no packages: `public/sw.js` sho
 signing keys in `data/vapid.json` and each board's sign-ups in `data/push-main.json` and `data/push-demo.json`.
 Deleting `vapid.json` makes every phone sign up again. Everyone gets heating-up and choking alerts; chirps and
 comments go only to the team they are for, and Fireball orders to the cart's phone.
+
+## Host sign-in
+
+The host signs in on the Join tab with their own cell number, like every player. The number is set in the Host tab
+and kept in `data/host.json`, never in this repository. The first time it is used on a device the host confirms it is
+them: with a code texted by Twilio Verify when its three details have been entered in the Host tab, otherwise with the
+host PIN. The device is then remembered. The host PIN and the private host link keep working as a way in.

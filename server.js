@@ -258,9 +258,10 @@ function limited(map, key, max, windowMs) {
   if (!e || e.reset < now) { e = { n: 0, reset: now + windowMs }; map.set(key, e); }
   e.n++; return e.n > max;
 }
-setInterval(() => { const now = Date.now(); for (const m of [hits, pinFails, pushHits]) for (const [k, e] of m) if (e.reset < now) m.delete(k); }, 60000).unref();
+setInterval(() => { const now = Date.now(); for (const m of [hits, pinFails, pushHits, codeHits]) for (const [k, e] of m) if (e.reset < now) m.delete(k); }, 60000).unref();
 
 function requireHost(req) {
+  if (isHostDevice(req)) return; // a phone or computer the host has already confirmed
   if (!PIN) throw new Oops(403, 'Host sign-in is not set up on this server.');
   const ip = ipOf(req), e = pinFails.get(ip);
   if (e && e.reset > Date.now() && e.n >= 8) throw new Oops(429, 'Too many wrong PINs. Wait ten minutes and try again.');
@@ -306,6 +307,44 @@ function heatCheck(team, hole) {
   if (state.alerts.length > MAX_ALERTS) state.alerts = state.alerts.slice(-MAX_ALERTS);
 }
 // What only the host is sent: each team's cell numbers and whether its entry fee is paid.
+// ---------- the host's own cell number ----------
+// The host signs in with their cell like everyone else. That number is kept here in the data folder (never in the
+// code), and the first time it is used on a device the host confirms it is really them: with a code texted by Twilio
+// Verify when texting is set up, otherwise with the host PIN. After that the device is remembered.
+const HOST_FILE = path.join(DATA_DIR, 'host.json');
+const HOST = (() => {
+  const h = { phone: '', sms: null, devices: [] };
+  try {
+    const raw = JSON.parse(fs.readFileSync(HOST_FILE, 'utf8'));
+    h.phone = cleanPhone(raw.phone) || '';
+    if (raw.sms && goodSms(raw.sms)) h.sms = { sid: raw.sms.sid, token: raw.sms.token, service: raw.sms.service };
+    if (Array.isArray(raw.devices)) h.devices = raw.devices.filter(x => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)).slice(-20);
+  } catch {}
+  return h;
+})();
+function saveHost() { try { fs.writeFileSync(HOST_FILE, JSON.stringify(HOST), { mode: 0o600 }); } catch (e) { console.error('Could not save host settings:', e.message); } }
+function goodSms(x) { return !!x && /^(AC|SK)[0-9a-f]{32}$/i.test(String(x.sid)) && /^\S{16,80}$/.test(String(x.token)) && /^VA[0-9a-f]{32}$/i.test(String(x.service)); }
+const sha = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+function isHostDevice(req) { const t = String(req.headers['x-host-token'] || ''); return t.length >= 30 && t.length <= 100 && HOST.devices.includes(sha(t)); }
+function hostInfo() { return { hostPhone: HOST.phone, smsOn: !!HOST.sms }; }
+function newHostDevice() {
+  const token = crypto.randomBytes(32).toString('base64url');
+  HOST.devices.push(sha(token)); if (HOST.devices.length > 20) HOST.devices = HOST.devices.slice(-20);
+  saveHost(); return token;
+}
+// One call to Twilio Verify: it sends the text and checks the code, so no code is ever kept here.
+function twilio(what, fields) {
+  return new Promise((resolve, reject) => {
+    const body = new URLSearchParams(fields).toString();
+    const req = https.request({ hostname: 'verify.twilio.com', path: '/v2/Services/' + HOST.sms.service + '/' + what, method: 'POST', timeout: 10000,
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body), authorization: 'Basic ' + Buffer.from(HOST.sms.sid + ':' + HOST.sms.token).toString('base64') } }, res => {
+      const parts = []; res.on('data', c => parts.push(c));
+      res.on('end', () => { let j = {}; try { j = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch {} resolve({ status: res.statusCode, body: j }); });
+    });
+    req.on('timeout', () => req.destroy(new Error('timed out'))); req.on('error', reject); req.end(body);
+  });
+}
+const codeHits = new Map();
 function hostTeams() { return state.teams.map(t => ({ id: t.id, name: t.name, phones: t.phones, paid: t.paid === true })); }
 
 // ---------- lock-screen notifications (Web Push, no packages) ----------
@@ -432,7 +471,7 @@ const actions = {
   },
   '/api/me'(b) {
     const p = cleanPhone(b.phone); if (!p) throw new Oops(400, 'Enter a 10-digit cell number.');
-    const t = teamOfPhone(p); return { teamId: t ? t.id : null, cart: isCart(p), vote: t ? t.votes[p] || null : null };
+    const t = teamOfPhone(p); return { teamId: t ? t.id : null, cart: isCart(p), vote: t ? t.votes[p] || null : null, host: !!HOST.phone && p === HOST.phone };
   },
   '/api/team'() { throw new Oops(403, 'Teams are set up by the host. Pick your team from the list.'); },
   '/api/team/join'(b) {
@@ -554,7 +593,56 @@ const actions = {
     if (b.amount !== '' && b.amount != null && !(Number(b.amount) >= 0 && Number(b.amount) <= 10000)) throw new Oops(400, 'Enter the fee as a dollar amount, like 100.');
     state.fee = cleanFee({ amount: b.amount, per: b.per, venmo: raw }); changed(); return { ok: true };
   },
-  '/api/host/check'(b, req) { requireHost(req); return { ok: true, teams: hostTeams() }; },
+  '/api/host/check'(b, req) { requireHost(req); return Object.assign({ ok: true, teams: hostTeams() }, hostInfo()); },
+  // The host's cell number, and (optionally) the Twilio details that let the server text a sign-in code to it.
+  '/api/host/setup'(b, req) {
+    requireHost(req);
+    if ('phone' in b) {
+      if (b.phone && !cleanPhone(b.phone)) throw new Oops(400, 'The host cell number needs 10 digits.');
+      HOST.phone = cleanPhone(b.phone) || '';
+    }
+    if ('sms' in b) {
+      if (b.sms === null) HOST.sms = null;
+      else if (!goodSms(b.sms)) throw new Oops(400, 'Those Twilio details do not look right. The Account SID starts with AC, the Verify Service SID with VA.');
+      else HOST.sms = { sid: String(b.sms.sid), token: String(b.sms.token), service: String(b.sms.service) };
+    }
+    saveHost(); return Object.assign({ ok: true }, hostInfo());
+  },
+  // Someone signed in with the host's number: text them a code, or ask for the host PIN when texting is not set up.
+  '/api/host/code/send'(b, req) {
+    const p = cleanPhone(b.phone);
+    if (!p || !HOST.phone || p !== HOST.phone) throw new Oops(403, 'That is not the host\u2019s number.');
+    if (!HOST.sms) return { via: 'pin' };
+    if (limited(codeHits, ipOf(req), 4, 600000) || limited(codeHits, 'everyone', 8, 3600000)) throw new Oops(429, 'Too many codes requested. Wait a few minutes, or use the host PIN.');
+    return twilio('Verifications', { To: '+1' + p, Channel: 'sms' }).then(r => {
+      if (r.status >= 200 && r.status < 300) return { via: 'sms' };
+      console.error('Twilio would not send a code: ' + r.status + ' ' + (r.body.message || ''));
+      return { via: 'pin', note: 'The text could not be sent, so use your host PIN this time.' };
+    }, e => { console.error('Twilio could not be reached:', e.message); return { via: 'pin', note: 'The text could not be sent, so use your host PIN this time.' }; });
+  },
+  '/api/host/code/check'(b, req) {
+    const p = cleanPhone(b.phone), code = String(b.code == null ? '' : b.code).replace(/\D/g, '').slice(0, 12), board = cur === boards.demo ? 'demo' : 'main';
+    if (!p || !HOST.phone || p !== HOST.phone) throw new Oops(403, 'That is not the host\u2019s number.');
+    const ip = ipOf(req), e = pinFails.get(ip);
+    if (e && e.reset > Date.now() && e.n >= 8) throw new Oops(429, 'Too many wrong codes. Wait ten minutes and try again.');
+    const wrong = () => { limited(pinFails, ip, 8, 600000); return new Oops(401, 'That code is not right.'); };
+    const welcome = () => { use(board); return Object.assign({ ok: true, token: newHostDevice(), teams: hostTeams() }, hostInfo()); };
+    if (!code) throw wrong();
+    if (b.via === 'sms' && HOST.sms) {
+      return twilio('VerificationCheck', { To: '+1' + p, Code: code }).then(r => {
+        if (r.status >= 200 && r.status < 300 && r.body.status === 'approved') return welcome();
+        throw wrong();
+      }, err => { console.error('Twilio could not be reached:', err.message); throw new Oops(502, 'The code could not be checked just now. Try again, or use the host PIN.'); });
+    }
+    const given = Buffer.from(code), want = Buffer.from(PIN || '');
+    if (!PIN || given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw wrong();
+    return welcome();
+  },
+  // Signing out of host on a device forgets that device.
+  '/api/host/forget'(b, req) {
+    const t = String(req.headers['x-host-token'] || ''); if (t) { const h = sha(t), n = HOST.devices.length; HOST.devices = HOST.devices.filter(x => x !== h); if (HOST.devices.length !== n) saveHost(); }
+    return { ok: true };
+  },
   '/api/host/name'(b, req) { requireHost(req); state.name = String(b.name == null ? '' : b.name).replace(/\s+/g, ' ').trim().slice(0, 40); changed(); return { ok: true }; },
   '/api/host/team'(b, req) {
     requireHost(req);
@@ -618,8 +706,10 @@ const server = http.createServer((req, res) => {
       let body = {};
       if (size) { body = JSON.parse(Buffer.concat(parts).toString('utf8')); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Oops(400, 'Send a JSON object.');
-      send(res, 200, actions[url](body, req));
-    } catch (e) {
+      const out = actions[url](body, req);
+      if (out && typeof out.then === 'function') out.then(v => send(res, 200, v), fail); else send(res, 200, out);
+    } catch (e) { fail(e); }
+    function fail(e) {
       if (e instanceof Oops) return send(res, e.status, { error: e.message });
       if (e instanceof SyntaxError) return send(res, 400, { error: 'That request could not be read.' });
       console.error(e); send(res, 500, { error: 'Something went wrong on the server.' });
