@@ -941,14 +941,15 @@ function renderTeams(){
   });
 }
 
-/* ---------- chirps: each team earns one with each of its first two birdies and can use them whenever ---------- */
+/* ---------- chirps: each team gets one, earned with its first birdie, to use whenever ---------- */
 var chirpQ=[],chirpSeen={};
 try{chirpSeen=JSON.parse(localStorage.getItem("oakhills-chirps")||"{}")||{};}catch(e){}
 function openSheet(build){var c=$("sheetCard");c.textContent="";build(c);$("sheet").hidden=false;}
 function closeSheet(){$("sheet").hidden=true;$("sheetCard").textContent="";setTimeout(showNextChirp,250);}
 function birdieCount(t){var n=0,h,v;for(h=1;h<=18;h++){v=score(t,h);if(v&&v<PAR[h-1])n++;}return n;}
 function chirpsUsed(t){return S.chirps.filter(function(c){return c.from===t.id;}).length;}
-function chirpsLeft(t){return Math.max(0,Math.min(2,birdieCount(t))-chirpsUsed(t));}
+var CHIRPS=1; // per team, all day
+function chirpsLeft(t){return Math.max(0,Math.min(CHIRPS,birdieCount(t))-chirpsUsed(t));}
 function cartName(){return (S.cart&&S.cart.name)||"the cart";}
 function isCartMe(){return !!(S.me.phone&&S.cart&&S.cart.phone&&S.me.phone===S.cart.phone);}
 function holeText(n){return n?"hole "+n:"the clubhouse (round finished)";}
@@ -956,11 +957,10 @@ function startChirp(t){
   if(chirpsLeft(t)<1)return;
   var others=S.teams.filter(function(x){return x.id!==t.id;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
   if(!others.length)return;
-  var left=chirpsLeft(t),total=2-chirpsUsed(t);
   openSheet(function(c){
     var list=el("div",{class:"pickteam"});
     others.forEach(function(x){list.append(el("button",{type:"button",class:"btn ghost",onclick:function(){chirpStep2(t,x);}},String(x.name||"Team")));});
-    c.append(el("p",{class:"muted",text:"You have "+left+(left===1?" chirp":" chirps")+" ready. Each team gets two all day, so spend them well."}),
+    c.append(el("p",{class:"muted",text:"Your chirp is ready. Each team gets one all day, so pick your moment."}),
       el("h2",{text:"Who do you wanna chirp?"}),list,
       el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Save it for later"));
   });
@@ -973,7 +973,7 @@ function chirpStep2(t,x){
         ev.target.disabled=true;
         api("/api/chirp",{phone:S.me.phone,to:x.id}).then(function(r){chirpSent(t,x,r.hole);},function(er){ev.target.disabled=false;err.hidden=false;err.textContent=er.message;});
       }},"Fireballs for your face"),err,
-      el("p",{class:"muted",text:"Sends the order to "+cartName()+", who delivers Fireballs to "+String(x.name||"them")+" on the course. This uses one of your two chirps."}),
+      el("p",{class:"muted",text:"Sends the order to "+cartName()+", who delivers Fireballs to "+String(x.name||"them")+" on the course. This is your team's one chirp for the day."}),
       el("button",{type:"button",class:"linkbtn",onclick:function(){startChirp(t);}},"Pick a different team"),
       el("button",{type:"button",class:"linkbtn",onclick:closeSheet},"Save it for later"));
   });
@@ -1017,12 +1017,11 @@ function gatherChirps(){
   showNextChirp();
 }
 function chirpPanel(t){
-  var box=el("div",{class:"card2"}),left=chirpsLeft(t),used=chirpsUsed(t),earned=Math.min(2,birdieCount(t));
+  var box=el("div",{class:"card2"}),left=chirpsLeft(t),used=chirpsUsed(t);
   var mine=S.chirps.filter(function(c){return c.to===t.id||c.from===t.id;}).slice(-4).reverse();
-  box.append(el("h3",{text:"Chirps"}),
-    el("p",{class:"muted",text:used>=2?"Both chirps used.":left?left+(left===1?" chirp":" chirps")+" ready to use. Use "+(left===1?"it":"them")+" whenever you like."
-      :earned<2?"Your first two birdies each earn a chirp. "+(earned?"One more birdie earns your second.":"None earned yet."):""}));
-  if(left&&(!S.host||DEMO))box.append(el("button",{type:"button",class:"btn",onclick:function(){startChirp(t);}},"Use a chirp"));
+  box.append(el("h3",{text:"Chirp"}),
+    el("p",{class:"muted",text:used>=CHIRPS?"Your team has used its chirp.":left?"Your chirp is ready. Use it whenever you like.":"Your first birdie earns your team its one chirp."}));
+  if(left&&(!S.host||DEMO))box.append(el("button",{type:"button",class:"btn",onclick:function(){startChirp(t);}},"Use your chirp"));
   mine.forEach(function(c){
     var other=teamById(c.to===t.id?c.from:c.to),nm=other?String(other.name||"a team"):"a team";
     box.append(el("button",{type:"button",class:"chirprow",onclick:function(){showChirp(c);}},

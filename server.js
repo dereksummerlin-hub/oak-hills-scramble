@@ -108,7 +108,7 @@ function cleanVenmo(v) { const u = String(v == null ? '' : v).trim().replace(/^@
 function dropChirps(keep) {
   state.chirps = state.chirps.filter(keep);
 }
-const MAX_TEAM_CHIRPS = 2;
+const MAX_TEAM_CHIRPS = 1; // one chirp per team all day, earned with its first birdie
 // The cart or beer person: gets the Fireball orders, and players pay her by Venmo.
 function cleanCart(c) {
   const price = Math.round(Number(c.price) * 100) / 100;
@@ -227,8 +227,8 @@ const actions = {
     if (!t) throw new Oops(403, 'Join a team first.');
     const to = teamById(String(b.to || '')); if (!to || to.id === t.id) throw new Oops(400, 'Pick another team to chirp.');
     const earned = Math.min(MAX_TEAM_CHIRPS, birdies(t)), used = state.chirps.filter(c => c.from === t.id).length;
-    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has used both of its chirps.');
-    if (used >= earned) throw new Oops(409, earned ? 'You have used the chirp you earned. Your next birdie earns the second one.' : 'Chirps are earned with your first two birdies.');
+    if (used >= MAX_TEAM_CHIRPS) throw new Oops(409, 'Your team has already used its one chirp.');
+    if (used >= earned) throw new Oops(409, 'Your chirp is earned with your first birdie.');
     const c = { id: crypto.randomBytes(8).toString('hex'), from: t.id, to: to.id, hole: holeOf(to), at: Date.now(), done: false };
     state.chirps.push(c);
     if (state.chirps.length > MAX_CHIRPS) { const old = new Set(state.chirps.slice(0, state.chirps.length - MAX_CHIRPS).map(x => x.id)); dropChirps(x => !old.has(x.id)); }
