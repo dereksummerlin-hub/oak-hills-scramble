@@ -129,8 +129,8 @@ function seedDemo() {
 // The saved demo is kept between restarts unless its starting state has been changed since (DEMO_SEED).
 function demoStart() {
   if (!fs.existsSync(DEMO_FILE)) return seedDemo();
-  let seed = 0; try { seed = Number(JSON.parse(fs.readFileSync(DEMO_FILE, 'utf8')).seed) || 0; } catch {}
-  if (seed !== DEMO_SEED) return seedDemo();
+  let seed = 0, rev = 0; try { const old = JSON.parse(fs.readFileSync(DEMO_FILE, 'utf8')); seed = Number(old.seed) || 0; rev = Number(old.rev) || 0; } catch {}
+  if (seed !== DEMO_SEED) { const fresh = seedDemo(); fresh.rev = rev + 1; return fresh; } // carry the counter on so open phones accept the new board
   const st = load(DEMO_FILE); st.seed = DEMO_SEED; return st;
 }
 const boards = {
